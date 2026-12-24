@@ -1,6 +1,6 @@
 // Electron desktop shell for Resolve Studio.
 // Starts the bundled Node/Express + FFmpeg studio server on a free local port and shows the web UI in a desktop window.
-// All project data is stored in a writable data folder (RESOLVE_STUDIO_DATA_DIR or Electron userData/data), never inside app.asar.
+// All project data is stored in a writable data folder (RESOLVE_STUDIO_DATA_DIR or Electron userData/data), never inside the installed app bundle.
 'use strict';
 
 const { app, BrowserWindow, dialog, shell } = require('electron');
