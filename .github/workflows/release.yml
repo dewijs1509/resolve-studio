@@ -89,16 +89,6 @@ jobs:
     needs: [prepare-release]
     runs-on: macos-latest
     timeout-minutes: 45
-    env:
-      CSC_LINK: ${{ secrets.CSC_LINK }}
-      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-      CSC_NAME: ${{ secrets.CSC_NAME }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
-      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -109,19 +99,45 @@ jobs:
       - run: npm run build
       - name: Detect Apple signing and notarization credentials
         shell: bash
+        env:
+          SECRET_CSC_LINK: ${{ secrets.CSC_LINK }}
+          SECRET_CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          SECRET_CSC_NAME: ${{ secrets.CSC_NAME }}
+          SECRET_APPLE_ID: ${{ secrets.APPLE_ID }}
+          SECRET_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          SECRET_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          SECRET_APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          SECRET_APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          SECRET_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           set -euo pipefail
-          if [ -n "${APPLE_API_KEY_P8:-}" ]; then
-            key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
-            printf '%s' "$APPLE_API_KEY_P8" > "$key_path"
+          set_env() {
+            local name="$1" value="$2"
+            if [ -n "$value" ]; then
+              printf '%s<<__FB_ENV_EOF__\n%s\n__FB_ENV_EOF__\n' "$name" "$value" >> "$GITHUB_ENV"
+            fi
+          }
+          # Never export empty CSC_*/APPLE_* variables: electron-builder treats a defined-but-empty
+          # CSC_LINK as a certificate path and fails with "not a file".
+          set_env CSC_LINK "${SECRET_CSC_LINK:-}"
+          set_env CSC_KEY_PASSWORD "${SECRET_CSC_KEY_PASSWORD:-}"
+          set_env CSC_NAME "${SECRET_CSC_NAME:-}"
+          set_env APPLE_ID "${SECRET_APPLE_ID:-}"
+          set_env APPLE_APP_SPECIFIC_PASSWORD "${SECRET_APPLE_APP_SPECIFIC_PASSWORD:-}"
+          set_env APPLE_TEAM_ID "${SECRET_APPLE_TEAM_ID:-}"
+          set_env APPLE_API_KEY_ID "${SECRET_APPLE_API_KEY_ID:-}"
+          set_env APPLE_API_ISSUER "${SECRET_APPLE_API_ISSUER:-}"
+          if [ -n "${SECRET_APPLE_API_KEY_P8:-}" ]; then
+            key_path="$RUNNER_TEMP/AuthKey_${SECRET_APPLE_API_KEY_ID}.p8"
+            printf '%s' "$SECRET_APPLE_API_KEY_P8" > "$key_path"
             chmod 600 "$key_path"
             echo "APPLE_API_KEY=$key_path" >> "$GITHUB_ENV"
           fi
           has_cert=0
-          if [ -n "${CSC_LINK:-}" ] || [ -n "${CSC_NAME:-}" ]; then has_cert=1; fi
+          if [ -n "${SECRET_CSC_LINK:-}" ] || [ -n "${SECRET_CSC_NAME:-}" ]; then has_cert=1; fi
           has_notary=0
-          if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then has_notary=1; fi
-          if [ -n "${APPLE_API_KEY_P8:-}" ] && [ -n "${APPLE_API_KEY_ID:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ]; then has_notary=1; fi
+          if [ -n "${SECRET_APPLE_ID:-}" ] && [ -n "${SECRET_APPLE_APP_SPECIFIC_PASSWORD:-}" ] && [ -n "${SECRET_APPLE_TEAM_ID:-}" ]; then has_notary=1; fi
+          if [ -n "${SECRET_APPLE_API_KEY_P8:-}" ] && [ -n "${SECRET_APPLE_API_KEY_ID:-}" ] && [ -n "${SECRET_APPLE_API_ISSUER:-}" ]; then has_notary=1; fi
           if [ "$has_cert" = "1" ]; then
             echo "MAC_SIGNING_MODE=developer-id" >> "$GITHUB_ENV"
           else
