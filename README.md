@@ -2,6 +2,22 @@
 
 A workspace-driven non-linear editor and finishing tool inspired by DaVinci Resolve Studio. One project document is shared by nine workspaces: **Media, Cut, Edit, Fusion, Color, Fairlight, Deliver, AI Studio** and **Cinematography**. Playback, trimming, grading, compositing, captions, save/reopen, interchange, loudness analysis and export all run on real media through real code — no simulated progress bars, no dead buttons.
 
+## Download and install — v1.0.0
+
+All downloads are on the GitHub Releases page: **https://github.com/dewijs1509/resolve-studio/releases/latest**
+
+| Platform | File | Notes |
+| --- | --- | --- |
+| Windows 10/11 (x64) | `Resolve-Studio-1.0.0-win-x64.exe` | Installer. Per-user install, desktop shortcut. |
+| macOS Apple Silicon | `Resolve-Studio-1.0.0-mac-arm64.dmg` | M1–M4 Macs. |
+| macOS Intel | `Resolve-Studio-1.0.0-mac-x64.dmg` | Intel Macs. |
+
+- The desktop apps are Electron shells around the same local Node/FFmpeg studio server. They start their own engine and need no separate Node installation. Projects, media and exports are stored in the user data folder (`%APPDATA%\Resolve Studio\data` on Windows, `~/Library/Application Support/Resolve Studio/data` on macOS).
+- The installers are **not code-signed or notarised**. On Windows choose **More info → Run anyway** if SmartScreen warns. On macOS use **right-click → Open**, or run `xattr -dr com.apple.quarantine "/Applications/Resolve Studio.app"`.
+- **Web version:** Resolve Studio is a web app. Run it in a browser on any OS with Node.js 20+: `npm install && npm run build && npm start`, then open `http://localhost:3000`. The same web UI is served by the desktop apps on a random local port.
+- **Not available yet:** Android `.apk`, iOS `.ipa` and a publicly hosted website. The editor needs a full Node.js + FFmpeg server, which cannot run inside a static site or a plain mobile WebView; IPAs also need Apple signing. No such files are published.
+
+
 - **Stack:** React 19 + TypeScript + Vite (UI), Zustand (state/history), Node/Express (local service), FFmpeg (`ffmpeg-static`) for decode/encode/mix/analysis, `sharp` for SVG/PNG graphics and text rasterising.
 - **Runs on:** Linux, macOS and Windows with Node 20+ (developed and tested on Linux with Node 24). The studio is a local web app served on `http://localhost:3000`.
 - **Demo project:** *First Light — Short Film* (1920×1080, 24 fps, 27.5 s, 11 timeline clips, 9 media items, 5 caption cues, 7 markers, 3 Fusion titles, one 4-node Fusion composition on the ridge shot). Its footage is original procedural artwork and its music/SFX/ambience are synthesised by `scripts/setup-demo.mjs`. No third-party footage is used.
@@ -27,6 +43,8 @@ npm run preview            # NODE_ENV=production node server/index.mjs, serves d
 | --- | --- |
 | `npm test` | Run the automated suite (`node --test tests/*.test.mjs`): interchange units, project backups/recovery units, `.cube` LUT tests and real-server API/export integration tests. 34 tests, about 35 s, no network. |
 | `npm run setup:demo` | Regenerate demo media/audio/thumbs (`--force` to overwrite). Also runs automatically on first start if assets are missing. |
+| `npm run desktop` | Start the Electron desktop shell from the source tree (`npm run build` first). |
+| `npm run dist:win` / `dist:mac` / `dist:linux` | Build desktop installers with electron-builder into `release/`. The GitHub `Release installers` workflow does this on Windows/macOS runners when a `v*` tag is pushed. |
 | `npm run typecheck` | TypeScript check only. |
 | `npm run mcp` | Start the MCP stdio bridge for AI assistants (see below). |
 
@@ -127,10 +145,14 @@ Node/Express server (server/index.mjs)                          automation/mcp-s
   ├─ media.mjs        – uploads, ffprobe metadata, thumbnails, 720p proxies, offline check
   ├─ exporter.mjs     – render queue, FFmpeg filter_complex pipeline, ffprobe verification, loudness, grade → .cube bake
   ├─ luts.mjs         – .cube parser/validator and data/luts LUT library
+  ├─ paths.mjs        – ROOT_DIR/DATA_DIR (RESOLVE_STUDIO_DATA_DIR override) and asar unpack helper
   ├─ interchange.mjs  – SRT, WebVTT, CMX3600 EDL, FCPXML 1.10 generators
   ├─ ai.mjs           – OpenAI-compatible chat / transcription proxy
   ├─ automation.mjs   – command queue, token auth, catalog
   └─ settings.mjs     – data/settings.json (AI config, automation token)
+
+desktop/main.cjs      – Electron shell: starts the local server (user data dir, free port) and opens the studio window
+.github/workflows/release.yml – builds Windows .exe + macOS .dmg and attaches them to the v* GitHub release
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data model, render-parity notes, export pipeline, interchange and verification details.
@@ -154,6 +176,7 @@ Statuses use the four required values. Full evidence, measurements and commands 
 | Deliver | **Partially implemented** | Verified with real exports: H.264, H.265, ProRes 422 HQ (10-bit 4:2:2 + PCM), DNxHR HQX 1080p (10-bit 4:2:2 + PCM), AV1, VP9 WebM, WAV 16/24-bit at 44.1/48 kHz, MP3 320; burn-in subtitles change rendered pixels; 1080p burn-in on mixed real formats and a UHD 4K export both verified by ffprobe; automatic verification, render log, queue, cancel, In/Out range, SRT/VTT/EDL/FCPXML export. Not implemented: individual clip export, saved user presets, explicit CBR/VBR mode, metadata editor, hardware encoders, HDR/10-bit H.264/H.265 output. |
 | AI Studio | **Partially implemented** | Local-mode tools verified (natural-language edit commands, footage search, suggestions, smart organise, captions from transcripts, automation console, MCP). Not verified: external provider chat/Whisper transcription (no API key here). Not implemented: true speech-to-text without a provider, translation workflows, face detection, smart reframing, scene descriptions from pixels, automatic rough cuts. |
 | Project Manager | **Partially implemented** | Create/open/duplicate/delete, autosave, explicit save, **backups with version history, restore, crash recovery from corrupt JSON**, atomic writes, backward-compatible schema (schemaVersion 1) all implemented and tested (unit + API + UI). Not implemented: project archive export/import, visual diff between versions, cross-machine sync. |
+| Desktop installers | **Implemented via Electron wrapper** | Windows `.exe` (NSIS, x64) and macOS `.dmg` (arm64 + x64) are built by the `Release installers` GitHub Actions workflow from tag `v1.0.0` and attached to the GitHub release. The Electron shell starts the bundled server on a random local port with data in the user folder. Builds are unsigned/not notarised. Automated headless smoke test (source + packaged Linux app) runs in the workflow; a Windows/macOS installation was not run by hand. Not implemented: Android APK, iOS IPA, auto-update, public hosted website. |
 | macOS (native) | **Not implemented** | No native build exists; it has not been built or tested on Apple Silicon. [docs/MACOS_NATIVE.md](docs/MACOS_NATIVE.md) is an engineering plan only (SwiftUI, AVFoundation, VideoToolbox, Metal, packaging). This repository's working app is the web/Node studio. |
 
 ---
@@ -173,6 +196,7 @@ These are also shown in the relevant workspace UI where applicable, so nothing p
 - **AI**: free-form chat and transcription need an external provider (untested here); the local assistant is intent-based and deterministic.
 - **Proxies**: generated automatically on import for non-H.264, oversized or `.mov` files; preview uses the 720p proxy, export always reads originals. No manual proxy management UI.
 - **Platform**: no native macOS/Apple Silicon/Metal build in this repository; see [docs/MACOS_NATIVE.md](docs/MACOS_NATIVE.md) for the plan and its unimplemented status.
+- **Desktop and mobile packaging**: `.exe` and `.dmg` are Electron wrappers around the local web server, unsigned and without auto-update. There is no Android `.apk`, no iOS `.ipa` and no publicly hosted website: a hosted version needs an always-on Node.js + FFmpeg server with storage, and mobile apps need an embedded server or that hosted URL plus Apple signing. Do not expect store-ready installers.
 
 ---
 

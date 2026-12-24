@@ -1,0 +1,107 @@
+name: Release installers
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and attach assets to'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  smoke-linux:
+    name: Smoke test web app and packaged Linux app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Electron runtime libraries and xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgtk-3-0t64 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0t64 libsecret-1-0 libgbm1 libasound2t64
+      - run: npm ci
+      - run: npm run build
+      - name: Electron smoke test (source tree, headless)
+        run: xvfb-run -a npx electron . --no-sandbox
+        env:
+          RESOLVE_STUDIO_SMOKE: '1'
+          RESOLVE_STUDIO_DATA_DIR: ${{ runner.temp }}/resolve-data-dev
+      - name: Package Linux app for smoke test
+        run: npx electron-builder --linux --publish never
+      - name: Electron smoke test (packaged app, headless)
+        run: xvfb-run -a release/linux-unpacked/resolve-studio --no-sandbox
+        env:
+          RESOLVE_STUDIO_SMOKE: '1'
+          RESOLVE_STUDIO_DATA_DIR: ${{ runner.temp }}/resolve-data-packaged
+
+  prepare-release:
+    name: Prepare GitHub release
+    needs: [smoke-linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create release if it does not exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Resolve Studio $TAG" --notes-file RELEASE_NOTES.md --latest
+          fi
+
+  windows:
+    name: Windows installer (.exe)
+    needs: [prepare-release]
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Build Windows installer
+        run: npx electron-builder --win --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Attach installer to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" release/*.exe --clobber
+
+  macos:
+    name: macOS disk images (.dmg)
+    needs: [prepare-release]
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Build macOS disk images (Apple Silicon + Intel, unsigned)
+        run: npx electron-builder --mac --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Attach disk images to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" release/*.dmg --clobber

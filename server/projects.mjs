@@ -3,10 +3,9 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildDemoProject } from './demo.mjs';
+import { ROOT_DIR, DATA_DIR } from './paths.mjs';
+export { ROOT_DIR, DATA_DIR };
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const ROOT_DIR = path.resolve(__dirname, '..');
-export const DATA_DIR = path.join(ROOT_DIR, 'data');
 export const PROJECTS_DIR = path.join(DATA_DIR, 'projects');
 export const MEDIA_DIR = path.join(DATA_DIR, 'media');
 export const THUMBS_DIR = path.join(DATA_DIR, 'thumbs');

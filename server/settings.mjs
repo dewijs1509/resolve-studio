@@ -1,11 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const ROOT_DIR = path.resolve(__dirname, '..');
-export const DATA_DIR = path.join(ROOT_DIR, 'data');
+import { ROOT_DIR, DATA_DIR } from './paths.mjs';
+export { ROOT_DIR, DATA_DIR };
 export const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 
 const PROVIDER_DEFAULTS = {

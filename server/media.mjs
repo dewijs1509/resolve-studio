@@ -7,10 +7,11 @@ import sharp from 'sharp';
 import ffmpegPath from 'ffmpeg-static';
 import ffprobeStatic from 'ffprobe-static';
 import { DATA_DIR, MEDIA_DIR, THUMBS_DIR, PROXIES_DIR } from './projects.mjs';
+import { unpackPath } from './paths.mjs';
 
 const execFileAsync = promisify(execFile);
-const FFMPEG = ffmpegPath;
-const FFPROBE = ffprobeStatic.path;
+const FFMPEG = unpackPath(ffmpegPath);
+const FFPROBE = unpackPath(ffprobeStatic.path);
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, MEDIA_DIR),

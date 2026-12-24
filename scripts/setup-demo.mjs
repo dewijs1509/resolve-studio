@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import ffmpegPath from 'ffmpeg-static';
+import { DATA_DIR, unpackPath } from '../server/paths.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const data = path.join(root, 'data');
+const data = DATA_DIR;
+const ffmpegBin = unpackPath(ffmpegPath);
 const mediaDir = path.join(data, 'media');
 const thumbDir = path.join(data, 'thumbs');
 for (const d of [data, mediaDir, thumbDir, path.join(data, 'exports'), path.join(data, 'proxies'), path.join(data, 'tmp')]) fs.mkdirSync(d, { recursive: true });
@@ -262,7 +262,7 @@ function synthRiser(file, duration) {
     return v * env * (c ? 0.9 : 1);
   });
 }
-function ff(args) { execFileSync(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] }); }
+function ff(args) { execFileSync(ffmpegBin, args, { stdio: ['ignore', 'ignore', 'pipe'] }); }
 function toM4a(wav, m4a) { ff(['-y', '-i', wav, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', m4a]); fs.rmSync(wav, { force: true }); }
 
 async function main() {

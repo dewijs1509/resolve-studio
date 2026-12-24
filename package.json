@@ -2,7 +2,7 @@
   "name": "resolve-studio",
   "version": "1.0.0",
   "private": true,
-  "description": "Resolve Studio — a professional, workspace-driven non-linear editing system.",
+  "description": "Resolve Studio \u2014 a professional, workspace-driven non-linear editing system (web + desktop).",
   "type": "module",
   "scripts": {
     "start": "node server/index.mjs",
@@ -11,7 +11,11 @@
     "typecheck": "tsc --noEmit",
     "mcp": "node automation/mcp-server.mjs",
     "setup:demo": "node scripts/setup-demo.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "desktop": "electron .",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.8",
@@ -30,7 +34,79 @@
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.7"
+  },
+  "main": "desktop/main.cjs",
+  "author": "dewijs1509",
+  "build": {
+    "appId": "com.dewijs1509.resolvestudio",
+    "productName": "Resolve Studio",
+    "artifactName": "Resolve-Studio-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "server/**/*",
+      "scripts/**/*",
+      "assets/**/*",
+      "automation/**/*",
+      "desktop/**/*",
+      "package.json",
+      "!data/**"
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**",
+      "node_modules/ffprobe-static/**",
+      "node_modules/sharp/**",
+      "node_modules/@img/**",
+      "assets/fonts/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Resolve Studio"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.video",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "Resolve Studio ${version}"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "executableName": "resolve-studio",
+      "category": "AudioVideo"
+    }
   }
 }

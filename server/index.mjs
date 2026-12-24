@@ -19,6 +19,7 @@ import { COMMAND_CATALOG, automationInfo, enqueueAutomation, pollAutomation, com
 ensureDemo();
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
 const isProd = process.env.NODE_ENV === 'production';
 app.disable('x-powered-by');
 app.use(express.json({ limit: '64mb' }));
@@ -204,7 +205,7 @@ app.use((err, req, res, _next) => {
   else res.status(status).send(status === 404 ? 'Not found' : 'Server error');
 });
 
-const server = app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, HOST, () => {
   console.log(`\n  RESOLVE STUDIO`);
   console.log(`  ─────────────────────────────────────────────`);
   console.log(`  Studio:   http://localhost:${PORT}`);

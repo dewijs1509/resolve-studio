@@ -4,19 +4,18 @@ import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import ffprobeStatic from 'ffprobe-static';
-import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import ffmpegPath from 'ffmpeg-static';
 import { getLutMeta, lutFilePath, parseCube } from './luts.mjs';
+import { ROOT_DIR, DATA_DIR, unpackPath } from './paths.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileAsync = promisify(execFile);
-const FFPROBE = ffprobeStatic.path;
-export const ROOT_DIR = path.resolve(__dirname, '..');
-export const DATA_DIR = path.join(ROOT_DIR, 'data');
+const FFPROBE = unpackPath(ffprobeStatic.path);
+const FFMPEG_BIN = unpackPath(ffmpegPath);
+export { ROOT_DIR, DATA_DIR };
 export const EXPORT_DIR = path.join(DATA_DIR, 'exports');
-export const FONT_FILE = path.join(ROOT_DIR, 'assets', 'fonts', 'Inter.ttf');
-const FONT_MONO = path.join(ROOT_DIR, 'assets', 'fonts', 'IBMPlexMono-Medium.ttf');
+export const FONT_FILE = unpackPath(path.join(ROOT_DIR, 'assets', 'fonts', 'Inter.ttf'));
+const FONT_MONO = unpackPath(path.join(ROOT_DIR, 'assets', 'fonts', 'IBMPlexMono-Medium.ttf'));
 void FONT_MONO;
 
 // ---------------------------------------------------------------------------
@@ -547,7 +546,7 @@ export async function exportGradeCube(project, { clipId, nodeId, size, title } =
     try {
       fs.writeFileSync(rawPath, inRgb);
       const args = ['-hide_banner', '-v', 'error', '-nostdin', '-f', 'rawvideo', '-pixel_format', 'rgb24', '-video_size', `${total}x1`, '-framerate', '1', '-i', rawPath, '-vf', `${filters.join(',')},format=rgb24`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'];
-      const { stdout, stderr } = await execFileAsync(ffmpegPath, args, { encoding: 'buffer', maxBuffer: total * 3 + 4 * 1024 * 1024 });
+      const { stdout, stderr } = await execFileAsync(FFMPEG_BIN, args, { encoding: 'buffer', maxBuffer: total * 3 + 4 * 1024 * 1024 });
       const outBuf = Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout);
       if (outBuf.length !== total * 3) throw new Error(`FFmpeg produced ${outBuf.length} bytes for the LUT lattice, expected ${total * 3}. ${String(stderr || '').trim().slice(-300)}`);
       outRgb = outBuf;
@@ -598,7 +597,7 @@ async function runJob(job, project, settings, range) {
   const args = [...plan.args, outPath];
   job.command = args.join(' ');
   job.logTail = job.command.slice(0, 1200);
-  const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(FFMPEG_BIN, args, { stdio: ['ignore', 'pipe', 'pipe'] });
   job.child = child; let stderr = '';
   child.stdout.on('data', (chunk) => {
     for (const line of chunk.toString().split('\n')) {
@@ -692,7 +691,7 @@ export async function renderAudioMixToWav(project, range) {
   const wavPath = path.join(plan.dir, 'mix.wav');
   const args = [...plan.args, wavPath];
   await new Promise((resolve, reject) => {
-    const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] }); let stderr = '';
+    const child = spawn(FFMPEG_BIN, args, { stdio: ['ignore', 'ignore', 'pipe'] }); let stderr = '';
     child.stderr.on('data', d => { stderr += d.toString(); if (stderr.length > 6000) stderr = stderr.slice(-6000); });
     child.on('close', code => code === 0 && fs.existsSync(wavPath) ? resolve() : reject(new Error(stderr.trim().split('\n').slice(-4).join('\n') || `Audio mix failed (code ${code})`)));
     child.on('error', reject);
@@ -706,7 +705,7 @@ export async function analyzeLoudness(project, range) {
   try {
     let stderr = '';
     try {
-      const run = await execFileAsync(ffmpegPath, ['-hide_banner', '-nostats', '-i', mix.wavPath, '-filter_complex', 'ebur128=peak=true', '-f', 'null', '-'], { maxBuffer: 1024 * 1024 * 16 });
+      const run = await execFileAsync(FFMPEG_BIN, ['-hide_banner', '-nostats', '-i', mix.wavPath, '-filter_complex', 'ebur128=peak=true', '-f', 'null', '-'], { maxBuffer: 1024 * 1024 * 16 });
       stderr = String(run.stderr || '');
     } catch (err) { stderr = String(err.stderr || err.message || ''); if (!/Integrated loudness/.test(stderr)) throw err; }
     if (!/Integrated loudness/.test(stderr)) throw new Error('Loudness analysis produced no ebur128 summary.');

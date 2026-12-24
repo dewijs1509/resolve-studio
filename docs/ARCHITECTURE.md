@@ -26,6 +26,7 @@ Resolve Studio is a local web application with three layers:
 │   ai.mjs         OpenAI-compatible chat + transcription proxy  │
 │   automation.mjs command queue + token auth                    │
 │   settings.mjs   data/settings.json                            │
+│   paths.mjs      data dir override + asar unpack paths         │
 └───────────────┬────────────────────────────────────────────────┘
                 │ stdio JSON-RPC 2.0
                 ▼
@@ -149,6 +150,15 @@ Pure functions over the shared project document; no server state.
 
 `npm test` runs `tests/interchange.test.mjs`, `tests/projects.test.mjs`, `tests/luts.test.mjs` and `tests/api.test.mjs` (real server, real FFmpeg fixtures and exports). See `docs/TESTING.md` for timings, assertions and unverified items.
 
-## 9. Native macOS target
+## 9. Desktop shell and release installers (Electron)
+
+- **Wrapper, not a port**: `desktop/main.cjs` is an Electron main process. It picks a free port on `127.0.0.1`, creates the writable data folder (`RESOLVE_STUDIO_DATA_DIR` or `app.getPath('userData')/data`), forks `server/index.mjs` with `ELECTRON_RUN_AS_NODE=1`, `NODE_ENV=production`, `PORT`, `HOST=127.0.0.1` and `RESOLVE_STUDIO_DATA_DIR`, waits for `/api/health`, then loads that URL in a sandboxed `BrowserWindow` (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`). External links open in the system browser. Closing the last window quits on Windows/Linux; quitting stops the server child. A loading screen is shown while the server starts (first launch generates demo assets, so it can take longer). A single-instance lock prevents two shells from sharing one data folder.
+- **Paths** (`server/paths.mjs`): `DATA_DIR` honours `RESOLVE_STUDIO_DATA_DIR` (falls back to `ROOT_DIR/data` for the normal web/server install, so existing tests and demos are unchanged). `unpackPath()` maps `app.asar` paths to `app.asar.unpacked` for native/large files: `ffmpeg-static`, `ffprobe-static`, `sharp`/`@img` and `assets/fonts` are listed in `build.asarUnpack`. `scripts/setup-demo.mjs` uses the same data folder override and unpacked ffmpeg binary, so first-launch demo seeding works inside the packaged app. `server/index.mjs` listens on `HOST` (default `0.0.0.0`; desktop uses `127.0.0.1`).
+- **Smoke mode**: setting `RESOLVE_STUDIO_SMOKE=1` makes the shell skip the single-instance lock, wait for the UI (`.wn-page` count, title, brand), check `/api/health` (including the LUT capability), log a `SMOKE PASS/FAIL` line, stop the server and exit with code 0/1. The release workflow runs it headless under `xvfb-run` twice on ubuntu-24.04: once on the source tree (`npx electron .`) and once on the packaged Linux app (`electron-builder --linux --dir`).
+- **electron-builder config** (top-level `build` in `package.json`): appId `com.dewijs1509.resolvestudio`, output `release/`, files = `dist`, `server`, `scripts`, `assets`, `automation`, `desktop`, `package.json` (no `data/`, `src/`, `tests/`). `npmRebuild` is off because sharp and the FFmpeg binaries ship as prebuilt packages. Targets: Windows NSIS x64 (`Resolve-Studio-<version>-win-x64.exe`), macOS DMG arm64 and x64 (`Resolve-Studio-<version>-mac-<arch>.dmg`, unsigned, no hardened runtime), Linux `dir` for smoke packaging only. `release/` is gitignored.
+- **Release workflow** (`.github/workflows/release.yml`): triggers on tags `v*` and on manual dispatch with a `tag` input. `smoke-linux` installs Electron runtime libraries and xvfb, runs `npm ci`, `npm run build`, both smoke tests, then packages Linux. `prepare-release` creates the GitHub release from `RELEASE_NOTES.md` if it does not exist. Parallel `windows` and `macos` jobs run `npm ci`, `npm run build`, `electron-builder --win` / `--mac` and attach `release/*.exe` / `release/*.dmg` to the release with `gh release upload` using the workflow `GITHUB_TOKEN` (`permissions: contents: write`). Codesigning identities are disabled (`CSC_IDENTITY_AUTO_DISCOVERY=false`).
+- **Not covered**: Android APK, iOS IPA, a hosted public website, code signing/notarisation, auto-update and crash reporting.
+
+## 10. Native macOS target
 
 No native macOS code exists in this repository. `docs/MACOS_NATIVE.md` is an engineering plan (SwiftUI/AppKit shell, `StudioCore` Swift package sharing this JSON schema, AVFoundation/VideoToolbox media I/O, Metal renderer, AudioEngine mixer, packaging/notarisation/Sparkle) and records the verification status as not implemented / not tested on Apple Silicon.
