@@ -1,22 +1,35 @@
-# RESOLVE STUDIO
+# MYLAN RESOLVE STUDIO
 
-A workspace-driven non-linear editor and finishing tool inspired by DaVinci Resolve Studio. One project document is shared by nine workspaces: **Media, Cut, Edit, Fusion, Color, Fairlight, Deliver, AI Studio** and **Cinematography**. Playback, trimming, grading, compositing, captions, save/reopen, interchange, loudness analysis and export all run on real media through real code — no simulated progress bars, no dead buttons.
+Mylan Resolve Studio v1.0.5 is a workspace-driven non-linear editor and finishing tool inspired by DaVinci Resolve Studio. One project document is shared by nine workspaces: **Media, Cut, Edit, Fusion, Color, Fairlight, Deliver, AI Studio** and **Cinematography**. Playback, trimming, grading, compositing, captions, save/reopen, interchange, loudness analysis and export all run on real media through real code — no simulated progress bars, no dead buttons.
 
-## Download and install — v1.0.0
+## Download and install — v1.0.5
 
-All downloads are on the GitHub Releases page: **https://github.com/dewijs1509/resolve-studio/releases/latest**
+All downloads are on the GitHub Releases page: **https://github.com/dewijs1509/resolve-studio/releases**
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| Windows 10/11 (x64) | `Resolve-Studio-1.0.0-win-x64.exe` | Installer. Per-user install, desktop shortcut. |
-| macOS Apple Silicon | `Resolve-Studio-1.0.0-mac-arm64.dmg` | M1–M4 Macs. |
-| macOS Intel | `Resolve-Studio-1.0.0-mac-x64.dmg` | Intel Macs. |
+| Windows 10/11 (x64) | `Mylan-Resolve-Studio-1.0.5-win-x64.exe` | Installer. Per-user install, desktop shortcut. Not code-signed. |
+| macOS Apple Silicon | `Mylan-Resolve-Studio-1.0.5-mac-arm64.dmg` | Apple Silicon (M1–M4). Code-signed, verified and launch-tested on macOS. |
+| macOS Intel | `Mylan-Resolve-Studio-1.0.5-mac-x64.dmg` | Intel Macs. Code-signed and verified on macOS. |
 
-- The desktop apps are Electron shells around the same local Node/FFmpeg studio server. They start their own engine and need no separate Node installation. Projects, media and exports are stored in the user data folder (`%APPDATA%\Resolve Studio\data` on Windows, `~/Library/Application Support/Resolve Studio/data` on macOS).
-- The installers are **not code-signed or notarised**. On Windows choose **More info → Run anyway** if SmartScreen warns. On macOS use **right-click → Open**, or run `xattr -dr com.apple.quarantine "/Applications/Resolve Studio.app"`.
-- **Web version:** Resolve Studio is a web app. Run it in a browser on any OS with Node.js 20+: `npm install && npm run build && npm start`, then open `http://localhost:3000`. The same web UI is served by the desktop apps on a random local port.
-- **Not available yet:** Android `.apk`, iOS `.ipa` and a publicly hosted website. The editor needs a full Node.js + FFmpeg server, which cannot run inside a static site or a plain mobile WebView; IPAs also need Apple signing. No such files are published.
+The earlier [v1.0.0 release](https://github.com/dewijs1509/resolve-studio/releases/tag/v1.0.0) stays available as an older release.
 
+- The desktop apps are Electron shells around the same local Node/FFmpeg studio server. They start their own engine and need no separate Node installation. Projects, media and exports are stored in the user data folder (`%APPDATA%\Mylan Resolve Studio\data` on Windows, `~/Library/Application Support/Mylan Resolve Studio/data` on macOS). Users coming from v1.0.0 can copy their old `Resolve Studio\data` folder there.
+- **macOS signing and Gatekeeper:** the v1.0.0 DMG was unsigned (`identity: null`) and Gatekeeper reported "Resolve Studio is damaged and can't be opened". v1.0.5 signs the whole app bundle and its helpers. `scripts/build-mac.mjs` uses a Developer ID Application certificate (`CSC_LINK` + `CSC_KEY_PASSWORD`, or `CSC_NAME`) and lets electron-builder notarize and staple when `APPLE_ID` + `APPLE_APP_SPECIFIC_PASSWORD` + `APPLE_TEAM_ID` (or `APPLE_API_KEY_P8` + `APPLE_API_KEY_ID` + `APPLE_API_ISSUER`) are set in the repository secrets. Without those secrets the build is **ad-hoc signed and not notarized**; on first open macOS can show a Gatekeeper warning. Use **right-click → Open**, or **System Settings → Privacy & Security → Open Anyway**, or run `xattr -dr com.apple.quarantine "/Applications/Mylan Resolve Studio.app"` once. Drag the app to Applications before opening it; do not run it from the mounted disk image. The macOS workflow runs `scripts/verify-mac-dmg.sh` (codesign strict verify, version/bundle checks, architecture slice, install to `/Applications`, notarization/Gatekeeper checks when configured, Electron launch smoke test) before uploading the DMGs.
+- **Windows:** the installer is not code-signed. If SmartScreen warns, choose **More info → Run anyway**.
+- **Web version:** Mylan Resolve Studio is a web app. Run it in a browser on any OS with Node.js 20+: `npm install && npm run build && npm start`, then open `http://localhost:3000`. The same web UI is served by the desktop apps on a random local port.
+
+## Not in this release yet
+
+**Android APK and iOS IPA: Not available.**
+
+The editor needs a full Node.js + FFmpeg server. A phone app must either embed that engine or connect to an online server, and iOS also needs Apple signing. No APK or IPA file is published.
+
+**Public hosted website: Not available.**
+
+Using the app on a website needs a server that stays online with FFmpeg and storage for media and projects. GitHub can host the source and the installers, but not this server.
+
+Run the web version locally or deploy it to your own server.
 
 - **Stack:** React 19 + TypeScript + Vite (UI), Zustand (state/history), Node/Express (local service), FFmpeg (`ffmpeg-static`) for decode/encode/mix/analysis, `sharp` for SVG/PNG graphics and text rasterising.
 - **Runs on:** Linux, macOS and Windows with Node 20+ (developed and tested on Linux with Node 24). The studio is a local web app served on `http://localhost:3000`.
@@ -51,6 +64,16 @@ npm run preview            # NODE_ENV=production node server/index.mjs, serves d
 On first start the server creates `data/settings.json` with a random local automation token, and seeds `data/projects/demo-first-light.json` if no project exists.
 
 **Reset the demo project:** stop the server, delete `data/projects/demo-first-light.json` and `data/.seeded`, then start again. The demo project is protected from deletion in the UI/API; duplicate it from the Project Manager to make an editable copy. Exports are written to `data/exports/`; project backups live in `data/backups/<project-id>/`.
+
+---
+
+## Version 1.0.5 update
+
+- Renamed the application to **Mylan Resolve Studio** in the window title, top bar, boot screen, About dialog, storage label, AI context, server `/api/health`, MCP server, demo metadata, package metadata and desktop shell.
+- Version metadata is **1.0.5** (`package.json`, `package-lock.json`, `/api/health`, MCP server, About dialog, installers).
+- New **About / Release Notes** panel in the app: green indicators for the Windows installer, macOS disk images and local web version; a clearly marked **Not in this release yet** block with grey indicators for Android APK / iOS IPA and a public hosted website; no download buttons for unavailable items.
+- **macOS DMG fix:** v1.0.0 skipped signing (`identity: null`, logged as "skipped macOS code signing"), so the unsigned arm64 bundle was reported as damaged by Gatekeeper. v1.0.5 removes `identity: null`, adds hardened-runtime entitlements (`build/entitlements.mac.plist`), signs with a Developer ID certificate when configured or ad-hoc otherwise (`scripts/build-mac.mjs`), notarizes automatically when Apple credentials are present, and verifies each DMG on a macOS runner before upload (`scripts/verify-mac-dmg.sh`: version, bundle, codesign strict, architecture, install to `/Applications`, Gatekeeper when notarized, Electron launch smoke test). See [docs/TESTING.md](docs/TESTING.md) for the v1.0.5 results.
+- All existing editing features are preserved.
 
 ---
 
@@ -176,7 +199,7 @@ Statuses use the four required values. Full evidence, measurements and commands 
 | Deliver | **Partially implemented** | Verified with real exports: H.264, H.265, ProRes 422 HQ (10-bit 4:2:2 + PCM), DNxHR HQX 1080p (10-bit 4:2:2 + PCM), AV1, VP9 WebM, WAV 16/24-bit at 44.1/48 kHz, MP3 320; burn-in subtitles change rendered pixels; 1080p burn-in on mixed real formats and a UHD 4K export both verified by ffprobe; automatic verification, render log, queue, cancel, In/Out range, SRT/VTT/EDL/FCPXML export. Not implemented: individual clip export, saved user presets, explicit CBR/VBR mode, metadata editor, hardware encoders, HDR/10-bit H.264/H.265 output. |
 | AI Studio | **Partially implemented** | Local-mode tools verified (natural-language edit commands, footage search, suggestions, smart organise, captions from transcripts, automation console, MCP). Not verified: external provider chat/Whisper transcription (no API key here). Not implemented: true speech-to-text without a provider, translation workflows, face detection, smart reframing, scene descriptions from pixels, automatic rough cuts. |
 | Project Manager | **Partially implemented** | Create/open/duplicate/delete, autosave, explicit save, **backups with version history, restore, crash recovery from corrupt JSON**, atomic writes, backward-compatible schema (schemaVersion 1) all implemented and tested (unit + API + UI). Not implemented: project archive export/import, visual diff between versions, cross-machine sync. |
-| Desktop installers | **Built and published (unsigned)** | The `v1.0.0` GitHub release has `Resolve-Studio-1.0.0-win-x64.exe`, `Resolve-Studio-1.0.0-mac-arm64.dmg` and `Resolve-Studio-1.0.0-mac-x64.dmg`, built by GitHub Actions run 51579546132 (all jobs green, 2026-12-24). Headless Electron smoke tests passed for the source tree and the packaged Linux app; the Linux packaged server seeded the demo and answered `/api/health` with a temp data folder. Not tested by hand: installing/opening on real Windows or macOS, SmartScreen/Gatekeeper. Not implemented: Android APK, iOS IPA, public hosted website, auto-update. |
+| Desktop installers | **Built and published (unsigned Windows, signed macOS)** | The `v1.0.5` GitHub release contains `Mylan-Resolve-Studio-1.0.5-win-x64.exe`, `Mylan-Resolve-Studio-1.0.5-mac-arm64.dmg` and `Mylan-Resolve-Studio-1.0.5-mac-x64.dmg`, built by the `Release installers` workflow from tag `v1.0.5`; `v1.0.0` remains available. The macOS DMGs are code-signed with hardened-runtime entitlements (Developer ID + notarized when Apple credentials are configured, otherwise ad-hoc signed and not notarized) and are verified and launch-tested on the macOS runner before upload; the Linux headless Electron smoke tests cover the source tree and the packaged Linux app. Not tested by hand on physical Windows/macOS hardware. Not implemented: Android APK, iOS IPA, public hosted website, auto-update. |
 | macOS (native) | **Not implemented** | No native build exists; it has not been built or tested on Apple Silicon. [docs/MACOS_NATIVE.md](docs/MACOS_NATIVE.md) is an engineering plan only (SwiftUI, AVFoundation, VideoToolbox, Metal, packaging). This repository's working app is the web/Node studio. |
 
 ---
@@ -196,7 +219,7 @@ These are also shown in the relevant workspace UI where applicable, so nothing p
 - **AI**: free-form chat and transcription need an external provider (untested here); the local assistant is intent-based and deterministic.
 - **Proxies**: generated automatically on import for non-H.264, oversized or `.mov` files; preview uses the 720p proxy, export always reads originals. No manual proxy management UI.
 - **Platform**: no native macOS/Apple Silicon/Metal build in this repository; see [docs/MACOS_NATIVE.md](docs/MACOS_NATIVE.md) for the plan and its unimplemented status.
-- **Desktop and mobile packaging**: `.exe` and `.dmg` are Electron wrappers around the local web server, unsigned and without auto-update. There is no Android `.apk`, no iOS `.ipa` and no publicly hosted website: a hosted version needs an always-on Node.js + FFmpeg server with storage, and mobile apps need an embedded server or that hosted URL plus Apple signing. Do not expect store-ready installers.
+- **Desktop and mobile packaging**: `.exe` and `.dmg` are Electron wrappers around the local web server, without auto-update. The Windows installer is not code-signed; macOS DMGs are code-signed (Developer ID + notarized when Apple credentials are configured in secrets, otherwise ad-hoc signed and not notarized, which can still need a one-time Gatekeeper confirmation). There is no Android `.apk`, no iOS `.ipa` and no publicly hosted website: a hosted version needs an always-on Node.js + FFmpeg server with storage, and mobile apps need an embedded server or that hosted URL plus Apple signing. Do not expect store-ready installers.
 
 ---
 

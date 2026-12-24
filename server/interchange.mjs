@@ -120,7 +120,7 @@ export function buildFCPXML(project) {
   lines.push(...resources);
   lines.push('  </resources>');
   lines.push('  <library>');
-  lines.push(`    <event name="${xmlEsc(project.name || 'Resolve Studio Event')}">`);
+  lines.push(`    <event name="${xmlEsc(project.name || 'Mylan Resolve Studio Event')}">`);
   lines.push(`      <project name="${xmlEsc(project.name || 'Untitled')}">`);
   lines.push(`        <sequence format="r1" duration="${rat(end, fps)}" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k">`);
   lines.push('          <spine>');

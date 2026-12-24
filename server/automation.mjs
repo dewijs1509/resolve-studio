@@ -4,7 +4,7 @@ import { loadSettings } from './settings.mjs';
 export const COMMAND_CATALOG = [
   { type: 'project.get_state', description: 'Return a compact summary of the open project (name, fps, duration, tracks, clips, markers, selected clip).', params: {} },
   { type: 'project.rename', description: 'Rename the project.', params: { name: 'string' } },
-  { type: 'project.save', description: 'Save the project to the Resolve Studio project store.', params: {} },
+  { type: 'project.save', description: 'Save the project to the Mylan Resolve Studio project store.', params: {} },
   { type: 'playback.set_playhead', description: 'Move the playhead. Accepts frames, seconds or timecode.', params: { frames: 'number?', seconds: 'number?', timecode: 'HH:MM:SS:FF?' } },
   { type: 'selection.select_clip', description: 'Select a timeline clip by id or name.', params: { clipId: 'string?', name: 'string?' } },
   { type: 'timeline.add_marker', description: 'Add a timeline marker.', params: { timeSec: 'number?', frames: 'number?', name: 'string?', color: 'string?', note: 'string?' } },
@@ -37,7 +37,7 @@ export function enqueueAutomation(command, source = 'api') {
   if (settings.automation?.enabled === false) { const e = new Error('Automation is disabled in settings.'); e.status = 403; throw e; }
   const id = command.id || `cmd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { pending.delete(id); reject(Object.assign(new Error('The Resolve Studio window did not respond within 90 seconds. Open the app in a browser tab and try again.'), { status: 504 })); }, 90000);
+    const timer = setTimeout(() => { pending.delete(id); reject(Object.assign(new Error('The Mylan Resolve Studio window did not respond within 90 seconds. Open the app in a browser tab and try again.'), { status: 504 })); }, 90000);
     pending.set(id, { id, type: command.type, params: command.params || {}, source, createdAt: Date.now(), delivered: false, resolve: (result) => { clearTimeout(timer); resolve(result); }, reject: (err) => { clearTimeout(timer); reject(err); } });
   });
 }

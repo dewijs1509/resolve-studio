@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag to build and attach assets to'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.0.5'
 
 permissions:
   contents: write
@@ -42,7 +42,7 @@ jobs:
       - name: Package Linux app for smoke test
         run: npx electron-builder --linux --publish never
       - name: Electron smoke test (packaged app, headless)
-        run: xvfb-run -a release/linux-unpacked/resolve-studio --no-sandbox
+        run: xvfb-run -a release/linux-unpacked/mylan-resolve-studio --no-sandbox
         env:
           RESOLVE_STUDIO_SMOKE: '1'
           RESOLVE_STUDIO_DATA_DIR: ${{ runner.temp }}/resolve-data-packaged
@@ -58,7 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "Resolve Studio $TAG" --notes-file RELEASE_NOTES.md --latest
+            gh release create "$TAG" --title "Mylan Resolve Studio $TAG" --notes-file RELEASE_NOTES.md --latest
           fi
 
   windows:
@@ -85,10 +85,20 @@ jobs:
         run: gh release upload "$TAG" release/*.exe --clobber
 
   macos:
-    name: macOS disk images (.dmg)
+    name: macOS disk images (.dmg) — signed, verified, launched
     needs: [prepare-release]
     runs-on: macos-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
+    env:
+      CSC_LINK: ${{ secrets.CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      CSC_NAME: ${{ secrets.CSC_NAME }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -97,11 +107,47 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Build macOS disk images (Apple Silicon + Intel, unsigned)
-        run: npx electron-builder --mac --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Attach disk images to release
+      - name: Detect Apple signing and notarization credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${APPLE_API_KEY_P8:-}" ]; then
+            key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+            printf '%s' "$APPLE_API_KEY_P8" > "$key_path"
+            chmod 600 "$key_path"
+            echo "APPLE_API_KEY=$key_path" >> "$GITHUB_ENV"
+          fi
+          has_cert=0
+          if [ -n "${CSC_LINK:-}" ] || [ -n "${CSC_NAME:-}" ]; then has_cert=1; fi
+          has_notary=0
+          if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then has_notary=1; fi
+          if [ -n "${APPLE_API_KEY_P8:-}" ] && [ -n "${APPLE_API_KEY_ID:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ]; then has_notary=1; fi
+          if [ "$has_cert" = "1" ]; then
+            echo "MAC_SIGNING_MODE=developer-id" >> "$GITHUB_ENV"
+          else
+            echo "MAC_SIGNING_MODE=adhoc" >> "$GITHUB_ENV"
+          fi
+          if [ "$has_cert" = "1" ] && [ "$has_notary" = "1" ]; then
+            echo "EXPECT_NOTARIZED=1" >> "$GITHUB_ENV"
+          else
+            echo "EXPECT_NOTARIZED=0" >> "$GITHUB_ENV"
+          fi
+          {
+            echo "### macOS build credentials"
+            echo "- Developer ID certificate: $([ "$has_cert" = "1" ] && echo present || echo "not configured (ad-hoc signing fallback)")"
+            echo "- Notarization credentials: $([ "$has_notary" = "1" ] && echo present || echo "not configured (notarization skipped)")"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$has_cert" = "0" ] && [ "$has_notary" = "1" ]; then
+            echo "::warning::Notarization secrets are set but no Developer ID certificate (CSC_LINK/CSC_NAME) is configured. The build will be ad-hoc signed and not notarized."
+          fi
+          if [ "$has_cert" = "1" ] && [ "$has_notary" = "0" ]; then
+            echo "::warning::A Developer ID certificate is configured but notarization credentials are incomplete. The app will be signed but not notarized."
+          fi
+      - name: Build macOS disk images (Apple Silicon + Intel)
+        run: npm run dist:mac
+      - name: Verify DMG signature, version, architecture and launch smoke test
+        run: bash scripts/verify-mac-dmg.sh
+      - name: Attach verified disk images to release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" release/*.dmg --clobber

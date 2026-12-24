@@ -24,7 +24,7 @@ function EffectsPanel() {
   const titlePresets: Array<{ id: TitleStyle['styleId']; name: string; hint: string; sample: string; sub: string }> = [
     { id: 'cinematic', name: 'Cinematic Main Title', hint: 'Centred, letter-spaced, with bottom scrim', sample: 'FIRST LIGHT', sub: 'A SHORT FILM BY YOUR NAME' },
     { id: 'lowerThird', name: 'Lower Third', hint: 'Left aligned identifier with accent bar', sample: 'MERIDIAN STREET', sub: '02:14 AM · RAIN' },
-    { id: 'editorial', name: 'Editorial Statement', hint: 'Large left-aligned statement over a side scrim', sample: 'EVERY FRAME\nTELLS A TRUTH', sub: 'RESOLVE STUDIO' },
+    { id: 'editorial', name: 'Editorial Statement', hint: 'Large left-aligned statement over a side scrim', sample: 'EVERY FRAME\nTELLS A TRUTH', sub: 'MYLAN RESOLVE STUDIO' },
     { id: 'chapter', name: 'Chapter Card', hint: 'Compact chapter heading', sample: 'CHAPTER TWO', sub: 'THE CITY AT NIGHT' },
     { id: 'minimal', name: 'Minimal Caption', hint: 'Small, quiet centre-bottom caption', sample: 'somewhere between', sub: '' },
   ];

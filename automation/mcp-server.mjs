@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Resolve Studio — MCP stdio server.
+// Mylan Resolve Studio — MCP stdio server.
 // Speaks JSON-RPC 2.0 over stdin/stdout and forwards commands to the running studio window
 // through POST /api/automation/execute (authenticated with the local token from data/settings.json).
 import fs from 'node:fs';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SETTINGS_FILE = path.join(__dirname, '..', 'data', 'settings.json');
+const PKG = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
 
 function loadLocalSettings() {
   try { return JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')); } catch { return {}; }
@@ -23,12 +24,12 @@ const COMMAND_TYPES = ['project.get_state', 'project.rename', 'project.save', 'p
 const TOOLS = [
   {
     name: 'resolve_studio_get_state',
-    description: 'Get the state of the project open in Resolve Studio: name, fps, duration, playhead, tracks, clips, markers, media, selected clip and caption count.',
+    description: 'Get the state of the project open in Mylan Resolve Studio: name, fps, duration, playhead, tracks, clips, markers, media, selected clip and caption count.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'resolve_studio_command',
-    description: `Run one editing command in the open Resolve Studio window. Command types: ${COMMAND_TYPES.join(', ')}. Returns the real result from the app. Requires the studio tab to be open.`,
+    description: `Run one editing command in the open Mylan Resolve Studio window. Command types: ${COMMAND_TYPES.join(', ')}. Returns the real result from the app. Requires the studio tab to be open.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -40,7 +41,7 @@ const TOOLS = [
   },
   {
     name: 'resolve_studio_batch',
-    description: 'Run several Resolve Studio commands in order, for example add a title, add a marker, generate captions, then render.',
+    description: 'Run several Mylan Resolve Studio commands in order, for example add a title, add a marker, generate captions, then render.',
     inputSchema: {
       type: 'object',
       properties: { commands: { type: 'array', items: { type: 'object', properties: { type: { type: 'string' }, params: { type: 'object' } }, required: ['type'] } } },
@@ -49,7 +50,7 @@ const TOOLS = [
   },
   {
     name: 'resolve_studio_render',
-    description: 'Queue a render in Resolve Studio and wait for FFmpeg to finish. Returns the output URL, file name and size. Optional overrides: format (mp4|mov|webm|wav|mp3), codec (h264|h265|prores|vp9|pcm|mp3), width, height, quality, burnSubtitles.',
+    description: 'Queue a render in Mylan Resolve Studio and wait for FFmpeg to finish. Returns the output URL, file name and size. Optional overrides: format (mp4|mov|webm|wav|mp3), codec (h264|h265|prores|vp9|pcm|mp3), width, height, quality, burnSubtitles.',
     inputSchema: { type: 'object', properties: { format: { type: 'string' }, codec: { type: 'string' }, width: { type: 'number' }, height: { type: 'number' }, quality: { type: 'string' }, burnSubtitles: { type: 'boolean' }, fileName: { type: 'string' } }, additionalProperties: true },
   },
 ];
@@ -85,7 +86,7 @@ async function handle(msg) {
   const isNotification = id === undefined || id === null;
   if (method === 'initialize') {
     const protocolVersion = params?.protocolVersion || '2025-03-26';
-    return reply(id, { protocolVersion, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'resolve-studio', version: '1.0.0' }, instructions: 'Control the open Resolve Studio window: inspect state, edit the timeline, grade clips, add titles and markers, detect scenes, generate captions, switch workspaces and render with FFmpeg. The studio must be running and open in a browser tab.' });
+    return reply(id, { protocolVersion, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'mylan-resolve-studio', version: PKG.version }, instructions: 'Control the open Mylan Resolve Studio window: inspect state, edit the timeline, grade clips, add titles and markers, detect scenes, generate captions, switch workspaces and render with FFmpeg. The studio must be running and open in a browser tab.' });
   }
   if (method === 'notifications/initialized' || method === 'notifications/cancelled') return;
   if (method === 'ping') return reply(id, {});

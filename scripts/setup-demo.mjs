@@ -1,4 +1,4 @@
-// Generates original demo footage, music and thumbnails for Resolve Studio.
+// Generates original demo footage, music and thumbnails for Mylan Resolve Studio.
 // All images are procedural SVG artwork rendered with sharp. All audio is synthesized here.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -266,7 +266,7 @@ function ff(args) { execFileSync(ffmpegBin, args, { stdio: ['ignore', 'ignore', 
 function toM4a(wav, m4a) { ff(['-y', '-i', wav, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', m4a]); fs.rmSync(wav, { force: true }); }
 
 async function main() {
-  console.log('Resolve Studio demo asset setup…');
+  console.log('Mylan Resolve Studio demo asset setup…');
   // Scene renders
   for (const s of scenes) {
     const out = path.join(mediaDir, s.file); const poster = path.join(thumbDir, s.key + '.jpg');

@@ -18,6 +18,7 @@ import { DeliverWorkspace } from './workspaces/DeliverWorkspace';
 import { AIWorkspace } from './workspaces/AIWorkspace';
 import { CinematographyWorkspace } from './workspaces/CinematographyWorkspace';
 import type { WorkspaceId } from './types';
+import { APP_NAME, APP_VERSION } from './lib/version';
 
 const WORKSPACES: Record<WorkspaceId, React.ComponentType> = {
   media: MediaWorkspace, cut: CutWorkspace, edit: EditWorkspace, fusion: FusionWorkspace, color: ColorWorkspace,
@@ -94,12 +95,12 @@ export default function App() {
   useEffect(() => { void useStore.getState().bootstrap(); }, []);
   useEffect(() => { const stopClock = startPlaybackClock(); startAutomationPoll(); const onHide = () => { const st = useStore.getState(); if (st.project && st.saveState === 'dirty') void st.saveNow(); }; window.addEventListener('pagehide', onHide); return () => { stopClock(); stopAutomationPoll(); window.removeEventListener('pagehide', onHide); }; }, []);
   useGlobalShortcuts();
-  useEffect(() => { document.title = project ? `${project.name} — Resolve Studio` : 'Resolve Studio'; }, [project?.name]);
+  useEffect(() => { document.title = project ? `${project.name} — ${APP_NAME}` : APP_NAME; }, [project?.name]);
   const Active = WORKSPACES[workspace] || EditWorkspace;
 
   if (!ready && !loadingError) {
     return (
-      <div className="boot-screen"><div className="boot-card"><BrandMark size={54} /><h1>RESOLVE <span>STUDIO</span></h1><p>Starting the studio engine, loading projects and media…</p><div className="boot-bar"><i /></div><div className="boot-steps"><span>Project store</span><span>FFmpeg pipeline</span><span>Workspaces</span></div></div></div>
+      <div className="boot-screen"><div className="boot-card"><BrandMark size={54} /><h1>MYLAN RESOLVE <span>STUDIO</span></h1><p>Version {APP_VERSION} · Starting the studio engine, loading projects and media…</p><div className="boot-bar"><i /></div><div className="boot-steps"><span>Project store</span><span>FFmpeg pipeline</span><span>Workspaces</span></div></div></div>
     );
   }
   if (loadingError) {

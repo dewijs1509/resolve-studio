@@ -1,8 +1,8 @@
 {
-  "name": "resolve-studio",
-  "version": "1.0.0",
+  "name": "mylan-resolve-studio",
+  "version": "1.0.5",
   "private": true,
-  "description": "Resolve Studio \u2014 a professional, workspace-driven non-linear editing system (web + desktop).",
+  "description": "Mylan Resolve Studio \u2014 a professional, workspace-driven non-linear editing system (web + desktop).",
   "type": "module",
   "scripts": {
     "start": "node server/index.mjs",
@@ -14,7 +14,7 @@
     "test": "node --test tests/*.test.mjs",
     "desktop": "electron .",
     "dist:win": "electron-builder --win",
-    "dist:mac": "electron-builder --mac",
+    "dist:mac": "node scripts/build-mac.mjs",
     "dist:linux": "electron-builder --linux"
   },
   "dependencies": {
@@ -43,8 +43,8 @@
   "author": "dewijs1509",
   "build": {
     "appId": "com.dewijs1509.resolvestudio",
-    "productName": "Resolve Studio",
-    "artifactName": "Resolve-Studio-${version}-${os}-${arch}.${ext}",
+    "productName": "Mylan Resolve Studio",
+    "artifactName": "Mylan-Resolve-Studio-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "release"
     },
@@ -75,7 +75,7 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Resolve Studio"
+      "shortcutName": "Mylan Resolve Studio"
     },
     "mac": {
       "target": [
@@ -88,18 +88,19 @@
         }
       ],
       "category": "public.app-category.video",
-      "identity": null,
-      "hardenedRuntime": false,
-      "gatekeeperAssess": false
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
     },
     "dmg": {
-      "title": "Resolve Studio ${version}"
+      "title": "Mylan Resolve Studio ${version}"
     },
     "linux": {
       "target": [
         "dir"
       ],
-      "executableName": "resolve-studio",
+      "executableName": "mylan-resolve-studio",
       "category": "AudioVideo"
     }
   }

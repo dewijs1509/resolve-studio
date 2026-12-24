@@ -1,4 +1,4 @@
-// Electron desktop shell for Resolve Studio.
+// Electron desktop shell for Mylan Resolve Studio.
 // Starts the bundled Node/Express + FFmpeg studio server on a free local port and shows the web UI in a desktop window.
 // All project data is stored in a writable data folder (RESOLVE_STUDIO_DATA_DIR or Electron userData/data), never inside the installed app bundle.
 'use strict';
@@ -10,7 +10,8 @@ const net = require('node:net');
 const { fork } = require('node:child_process');
 
 const SMOKE = process.env.RESOLVE_STUDIO_SMOKE === '1';
-const APP_NAME = 'Resolve Studio';
+const { version: APP_VERSION } = require('../package.json');
+const APP_NAME = 'Mylan Resolve Studio';
 
 let serverProcess = null; let baseUrl = null; let mainWindow = null; let quitting = false; let logStream = null;
 
@@ -67,7 +68,7 @@ async function startServer() {
   child.on('exit', (code, signal) => {
     logLine(`Studio server exited: code=${code} signal=${signal}`);
     if (serverProcess === child) serverProcess = null;
-    if (!quitting && !SMOKE) { dialog.showErrorBox(`${APP_NAME} stopped`, 'The local studio engine stopped unexpectedly. Restart Resolve Studio.'); app.quit(); }
+    if (!quitting && !SMOKE) { dialog.showErrorBox(`${APP_NAME} stopped`, `The local studio engine stopped unexpectedly. Restart ${APP_NAME}.`); app.quit(); }
   });
   const url = `http://127.0.0.1:${port}`;
   await waitForHealth(url, child, 180000);
@@ -86,7 +87,7 @@ function loadingPage() {
     .bar i{display:block;width:40%;height:100%;background:#ff7a2f;animation:slide 1.2s ease-in-out infinite}
     small{display:block;margin-top:12px;color:#5f6c7b;font-size:10px}
     @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
-  </style></head><body><div class="wrap"><div class="mark">RS</div><h1>RESOLVE <span>STUDIO</span></h1><p>Starting the local studio engine…</p><div class="bar"><i></i></div><small>The first launch prepares the demo project and can take a little longer.</small></div></body></html>`;
+  </style></head><body><div class="wrap"><div class="mark">RS</div><h1>MYLAN RESOLVE <span>STUDIO</span></h1><p>Version ${APP_VERSION} · Starting the local studio engine…</p><div class="bar"><i></i></div><small>The first launch prepares the demo project and can take a little longer.</small></div></body></html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
@@ -119,14 +120,14 @@ async function runSmokeTest() {
     let page = null;
     for (let i = 0; i < 60; i++) {
       try {
-        page = await mainWindow.webContents.executeJavaScript(`({ title: document.title, pages: document.querySelectorAll('.wn-page').length, brand: document.body.innerText.includes('RESOLVE'), luts: !!localStorage.getItem('resolve.layout.v1') || true })`);
+        page = await mainWindow.webContents.executeJavaScript(`({ title: document.title, pages: document.querySelectorAll('.wn-page').length, brand: document.body.innerText.includes('MYLAN RESOLVE'), luts: !!localStorage.getItem('resolve.layout.v1') || true })`);
       } catch { page = null; }
-      if (page && page.title.includes('Resolve Studio') && page.pages >= 9) break;
+      if (page && page.title.includes(APP_NAME) && page.pages >= 9) break;
       await new Promise(r => setTimeout(r, 500));
     }
     const health = await (await fetch(`${baseUrl}/api/health`)).json();
-    const ok = !!page && page.title.includes('Resolve Studio') && page.pages >= 9 && page.brand === true && health?.ok === true && health?.capabilities?.luts === true;
-    logLine(`SMOKE ${ok ? 'PASS' : 'FAIL'}: ${JSON.stringify({ page, health: { ok: health?.ok, version: health?.version, dataDir: health?.dataDir, luts: health?.capabilities?.luts } })}`);
+    const ok = !!page && page.title.includes(APP_NAME) && page.pages >= 9 && page.brand === true && health?.ok === true && health?.version === APP_VERSION && health?.capabilities?.luts === true;
+    logLine(`SMOKE ${ok ? 'PASS' : 'FAIL'}: ${JSON.stringify({ app: APP_NAME, expectedVersion: APP_VERSION, page, health: { ok: health?.ok, version: health?.version, dataDir: health?.dataDir, luts: health?.capabilities?.luts } })}`);
     quitting = true; stopServer();
     setTimeout(() => app.exit(ok ? 0 : 1), 600);
   } catch (err) {

@@ -552,8 +552,8 @@ export async function exportGradeCube(project, { clipId, nodeId, size, title } =
       outRgb = outBuf;
     } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ } }
   }
-  const rawTitle = String(title || `${clip.name} Grade`).replace(/[\u0000-\u001f"]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Resolve Studio Grade';
-  const lines = [`TITLE "${rawTitle}"`, '# Baked by Resolve Studio from a Color grade', `LUT_3D_SIZE ${N}`, 'DOMAIN_MIN 0.0 0.0 0.0', 'DOMAIN_MAX 1.0 1.0 1.0', ''];
+  const rawTitle = String(title || `${clip.name} Grade`).replace(/[\u0000-\u001f"]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Mylan Resolve Studio Grade';
+  const lines = [`TITLE "${rawTitle}"`, '# Baked by Mylan Resolve Studio from a Color grade', `LUT_3D_SIZE ${N}`, 'DOMAIN_MIN 0.0 0.0 0.0', 'DOMAIN_MAX 1.0 1.0 1.0', ''];
   for (let i = 0; i < total; i++) lines.push(`${(outRgb[i * 3] / 255).toFixed(6)} ${(outRgb[i * 3 + 1] / 255).toFixed(6)} ${(outRgb[i * 3 + 2] / 255).toFixed(6)}`);
   const content = `${lines.join('\n')}\n`;
   const check = parseCube(content);

@@ -43,7 +43,7 @@ export function MediaWorkspace() {
         <div className="ws-media-left" style={{ width: layout.mediaWidth }}>
           <Panel title="Media Storage" icon={<Database size={13} />} className="storage-panel">
             <div className="storage-volume">
-              <div className="storage-volume-head"><span className="storage-dot" /><strong>Resolve Studio Media</strong><Badge2>{media.length} items</Badge2></div>
+              <div className="storage-volume-head"><span className="storage-dot" /><strong>Mylan Resolve Studio Media</strong><Badge2>{media.length} items</Badge2></div>
               <div className="storage-bar"><i style={{ width: `${Math.min(100, (totalSize / (512 * 1024 * 1024)) * 100)}%` }} /></div>
               <div className="storage-meta"><span>{formatBytes(totalSize)} used</span><span>{proxyCount} proxy{proxyCount === 1 ? '' : 's'} · 720p</span></div>
             </div>

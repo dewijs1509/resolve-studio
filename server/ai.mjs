@@ -24,7 +24,7 @@ export async function testProvider(override) {
     return { ai: merged, provider: merged.provider };
   })() : requireConfig();
   const start = Date.now();
-  const reply = await callChatWith({ ai, provider }, [{ role: 'user', content: 'Reply with exactly: Resolve Studio connection ready.' }], 'You are a connection test. Be brief.', 40);
+  const reply = await callChatWith({ ai, provider }, [{ role: 'user', content: 'Reply with exactly: Mylan Resolve Studio connection ready.' }], 'You are a connection test. Be brief.', 40);
   return { ok: true, provider, model: ai.model, reply, latencyMs: Date.now() - start };
 }
 
@@ -72,7 +72,7 @@ function httpError(status, message) { const e = new Error(message); e.status = s
 
 export async function aiChat(messages) {
   const { ai, provider } = requireConfig();
-  const system = `You are the editing intelligence inside Resolve Studio, a professional non-linear video editor. You help an editor with story structure, pacing, colour, sound, cinematography and workflow. Keep answers concise, practical and specific to the project context supplied. When the editor asks you to change the timeline, describe the edit, and prefer suggesting one of the built-in edit commands when it fits. Never invent media that is not in the project.`;
+  const system = `You are the editing intelligence inside Mylan Resolve Studio, a professional non-linear video editor. You help an editor with story structure, pacing, colour, sound, cinematography and workflow. Keep answers concise, practical and specific to the project context supplied. When the editor asks you to change the timeline, describe the edit, and prefer suggesting one of the built-in edit commands when it fits. Never invent media that is not in the project.`;
   const clean = (messages || []).filter(m => m && typeof m.content === 'string' && (m.role === 'user' || m.role === 'assistant')).slice(-20);
   const reply = await callChatWith({ ai, provider }, clean, system, 1100);
   return { reply, provider, model: ai.model };

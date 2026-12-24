@@ -1,4 +1,4 @@
-// Shared document model for Resolve Studio.
+// Shared document model for Mylan Resolve Studio.
 // Every workspace reads and writes this one project document.
 
 export type WorkspaceId = 'media' | 'cut' | 'edit' | 'fusion' | 'color' | 'fairlight' | 'deliver' | 'ai' | 'cinema';

@@ -4,6 +4,7 @@ import { useStore } from '../store';
 import type { WorkspaceId } from '../types';
 import { openImportDialog } from './MediaPool';
 import { clamp, uid } from '../lib/time';
+import { APP_NAME } from '../lib/version';
 
 interface MItem { label?: string; shortcut?: string; action?: () => void; disabled?: boolean; sep?: boolean; checked?: boolean; hint?: string; }
 const PAGE_LIST: Array<[WorkspaceId, string, string]> = [
@@ -95,7 +96,7 @@ export function TopBar() {
     ],
     Help: [
       { label: 'Keyboard Shortcuts', shortcut: '?', action: () => useStore.getState().setModal('shortcuts') },
-      { label: 'About Resolve Studio', action: () => useStore.getState().setModal('about') },
+      { label: `About ${APP_NAME}`, action: () => useStore.getState().setModal('about') },
       { sep: true },
       { label: 'Automation & MCP (in AI Studio)', action: () => useStore.getState().setWorkspace('ai') },
     ],
@@ -107,9 +108,9 @@ export function TopBar() {
 
   return (
     <header className="topbar" ref={wrapRef}>
-      <div className="topbar-brand" title="Resolve Studio">
+      <div className="topbar-brand" title={APP_NAME}>
         <BrandMark size={23} />
-        <div className="brand-text"><strong>RESOLVE</strong><span>STUDIO</span></div>
+        <div className="brand-text"><strong>MYLAN RESOLVE</strong><span>STUDIO</span></div>
       </div>
       <nav className="topbar-menus" aria-label="Application menu">
         {Object.keys(menuDefs).map(name => (

@@ -17,6 +17,7 @@ import { testProvider, aiChat, transcribeAudio } from './ai.mjs';
 import { COMMAND_CATALOG, automationInfo, enqueueAutomation, pollAutomation, completeAutomation, checkAutomationToken } from './automation.mjs';
 
 ensureDemo();
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -36,7 +37,7 @@ for (const [url, dir] of [['/assets/media', MEDIA_DIR], ['/assets/thumbs', THUMB
 }
 
 // ---- System & projects ----
-app.get('/api/health', wrap(async (_req, res) => { res.json({ ok: true, ...systemInfo(), projects: listProjects().length, version: '1.0.0' }); }));
+app.get('/api/health', wrap(async (_req, res) => { res.json({ ok: true, ...systemInfo(), projects: listProjects().length, version: PKG.version }); }));
 app.get('/api/projects', wrap(async (_req, res) => res.json({ projects: listProjects() })));
 app.post('/api/projects', wrap(async (req, res) => {
   const { name, fps, width, height } = req.body || {};

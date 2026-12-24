@@ -38,7 +38,7 @@ function AssistantPanel() {
         const summary = { name: p.name, fps: p.settings.fps, resolution: `${p.settings.width}x${p.settings.height}`, durationSec: Number((p.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0) / p.settings.fps).toFixed(2)), tracks: p.tracks.map(t => `${t.id}:${t.label}`), clips: p.clips.slice(0, 40).map(c => ({ id: c.id, name: c.name, kind: c.kind, track: c.trackId, start: +(c.start / p.settings.fps).toFixed(2), dur: +(c.duration / p.settings.fps).toFixed(2), look: c.gradeNodes[c.gradeNodes.length - 1]?.grade.lut })), selectedClip: useStore.getState().selectedClipId, markers: p.markers.map(m => m.name), captions: p.captions.length, media: p.media.map(m => `${m.name} (${m.kind})`) };
         try {
           const recent = p.aiHistory.slice(-8).map(m => ({ role: m.role, content: m.content }));
-          const res = await api.aiChat([...recent, { role: 'user', content: `[RESOLVE STUDIO PROJECT CONTEXT — JSON]\n${JSON.stringify(summary)}\n[USER REQUEST]\n${text}` }]);
+          const res = await api.aiChat([...recent, { role: 'user', content: `[MYLAN RESOLVE STUDIO PROJECT CONTEXT — JSON]\n${JSON.stringify(summary)}\n[USER REQUEST]\n${text}` }]);
           useStore.getState().addChatMessage({ role: 'assistant', content: res.reply, actions: [`${res.provider} · ${res.model}`] });
         } catch (err) {
           const msg = (err as Error).message;

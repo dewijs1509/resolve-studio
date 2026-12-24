@@ -8,6 +8,7 @@ import { BrandMark } from './TopBar';
 import { Badge, Button, FieldRow, Kbd, Select, Tabs, TextInput, Toggle } from './UI';
 import { formatDate, formatBytes } from '../lib/time';
 import type { AIConfig, ProjectBackup, ProjectSummary } from '../types';
+import { APP_NAME, APP_VERSION } from '../lib/version';
 
 function Modal({ title, subtitle, icon, onClose, children, width = 760, footer, className = '' }: {
   title: string; subtitle?: string; icon?: React.ReactNode; onClose: () => void; children: React.ReactNode; width?: number; footer?: React.ReactNode; className?: string;
@@ -271,12 +272,47 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }) {
 
 export function AboutModal({ onClose }: { onClose: () => void }) {
   return (
-    <Modal title="About Resolve Studio" subtitle="Version 1.0.0 · workspace-driven post-production" icon={<BrandMark size={22} />} onClose={onClose} width={820}
+    <Modal title={`About ${APP_NAME}`} subtitle={`Version ${APP_VERSION} · workspace-driven post-production`} icon={<BrandMark size={22} />} onClose={onClose} width={840}
       footer={<><span className="modal-foot-note">Independent product. Not affiliated with or endorsed by Blackmagic Design.</span><Button variant="primary" onClick={onClose}>Close</Button></>}>
       <div className="about-hero">
         <BrandMark size={46} />
-        <div><h2>RESOLVE <span>STUDIO</span></h2><p>A professional, workspace-driven non-linear editing system. One project document feeds nine workspaces: Media, Cut, Edit, Fusion, Color, Fairlight, Deliver, AI Studio and Cinematography.</p></div>
+        <div><h2>MYLAN RESOLVE <span>STUDIO</span></h2><p>{APP_NAME} v{APP_VERSION} · A professional, workspace-driven non-linear editing system. One project document feeds nine workspaces: Media, Cut, Edit, Fusion, Color, Fairlight, Deliver, AI Studio and Cinematography.</p></div>
+        <span className="about-version">v{APP_VERSION}</span>
       </div>
+      <section className="release-panel" aria-label="Release notes and availability">
+        <div className="release-panel-head">
+          <div><h3>Release notes</h3><span>{APP_NAME} v{APP_VERSION} — current release</span></div>
+          <span className="avail-pill avail-yes"><i />Available now</span>
+        </div>
+        <div className="release-cols">
+          <div className="release-col">
+            <h4><Check size={14} />Available in this release</h4>
+            <ul className="avail-list">
+              <li><i />Windows 10/11 (x64) installer (.exe)</li>
+              <li><i />macOS disk image (.dmg) · Apple Silicon and Intel</li>
+              <li><i />Web version in a browser (run locally with Node.js + FFmpeg)</li>
+            </ul>
+            <h4 className="release-notes-title"><Sparkles size={14} />What changed in v{APP_VERSION}</h4>
+            <ul className="release-notes-list">
+              <li>Application renamed to {APP_NAME}; version metadata updated to {APP_VERSION}.</li>
+              <li>New About / Release Notes panel with clear availability status.</li>
+              <li>All existing editing, colour, audio, Fusion, AI and export features are kept.</li>
+            </ul>
+          </div>
+          <div className="release-col not-yet">
+            <h4><TriangleAlert size={14} />Not in this release yet</h4>
+            <div className="not-yet-item">
+              <strong><span className="avail-dot no" />Android APK and iOS IPA: Not available.</strong>
+              <p>The editor needs a full Node.js + FFmpeg server. A phone app must either embed that engine or connect to an online server, and iOS also needs Apple signing. No APK or IPA file is published.</p>
+            </div>
+            <div className="not-yet-item">
+              <strong><span className="avail-dot no" />Public hosted website: Not available.</strong>
+              <p>Using the app on a website needs a server that stays online with FFmpeg and storage for media and projects. GitHub can host the source and the installers, but not this server.</p>
+            </div>
+            <p className="not-yet-tail">Run the web version locally or deploy it to your own server.</p>
+          </div>
+        </div>
+      </section>
       <div className="about-grid">
         <section><h4><Check size={14} />Working in this build</h4><ul>
           <li>Shared frame-accurate project model with undo, redo and autosave.</li>
@@ -293,14 +329,14 @@ export function AboutModal({ onClose }: { onClose: () => void }) {
         </ul></section>
         <section><h4><Info size={14} />Engine notes & limits</h4><ul>
           <li><b>FilmCraft assessment:</b> FilmCraft (storytold/filmcraft) is a layered Rust workspace with an engine-first command registry, exact integer time, project snapshots and its own codecs. Its command/session model, frame-based time and node/grade concepts informed this implementation. Its Rust crates are not embedded here because this environment has no Rust toolchain and FilmCraft exposes an egui front end rather than a drop-in embeddable engine.</li>
-          <li><b>Platform:</b> this build runs as a local web studio (Node media service + browser UI). A native Apple Silicon app, Metal compositing and signed macOS packaging are not included or verified.</li>
+          <li><b>Platform:</b> this build runs as a local web studio (Node media service + browser UI), packaged for Windows and macOS as an Electron desktop app. A native Apple Silicon Swift/Metal app is not included. The macOS Electron app is code-signed (Developer ID + notarized when Apple credentials are configured, otherwise ad-hoc signed) and is installed and launch-tested on a macOS CI runner; see the Release notes above.</li>
           <li><b>Render path:</b> exports use FFmpeg. Viewer grading and Fusion previews approximate the render filters in real time; renders are the reference for delivery.</li>
           <li><b>Power Windows:</b> feathered ellipse and rectangle windows preview in Color; the FFmpeg export currently renders the grade without the window mask.</li>
           <li><b>Speed changes & multi-angle multicam</b> are deliberately shown as read-only or limited where not fully wired.</li>
           <li><b>Demo assets</b> are original procedural artwork and synthesized audio generated for this project.</li>
         </ul></section>
       </div>
-      <div className="about-credits">Workflow inspiration: DaVinci Resolve 21. Engine architecture reference: FilmCraft (MIT OR Apache-2.0). All branding, icons, code and demo media in Resolve Studio are original.</div>
+      <div className="about-credits">Workflow inspiration: DaVinci Resolve 21. Engine architecture reference: FilmCraft (MIT OR Apache-2.0). All branding, icons, code and demo media in {APP_NAME} are original.</div>
     </Modal>
   );
 }
