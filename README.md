@@ -25,7 +25,7 @@ npm run preview            # NODE_ENV=production node server/index.mjs, serves d
 
 | Script | Purpose |
 | --- | --- |
-| `npm test` | Run the automated suite (`node --test tests/*.test.mjs`): interchange units, project backups/recovery units and real-server API/export integration tests. 29 tests, about 30 s, no network. |
+| `npm test` | Run the automated suite (`node --test tests/*.test.mjs`): interchange units, project backups/recovery units, `.cube` LUT tests and real-server API/export integration tests. 34 tests, about 35 s, no network. |
 | `npm run setup:demo` | Regenerate demo media/audio/thumbs (`--force` to overwrite). Also runs automatically on first start if assets are missing. |
 | `npm run typecheck` | TypeScript check only. |
 | `npm run mcp` | Start the MCP stdio bridge for AI assistants (see below). |
@@ -33,6 +33,17 @@ npm run preview            # NODE_ENV=production node server/index.mjs, serves d
 On first start the server creates `data/settings.json` with a random local automation token, and seeds `data/projects/demo-first-light.json` if no project exists.
 
 **Reset the demo project:** stop the server, delete `data/projects/demo-first-light.json` and `data/.seeded`, then start again. The demo project is protected from deletion in the UI/API; duplicate it from the Project Manager to make an editable copy. Exports are written to `data/exports/`; project backups live in `data/backups/<project-id>/`.
+
+---
+
+## Latest pass: real .cube LUTs in Color
+
+- **Server validation & library** (`server/luts.mjs`): `.cube` uploads (≤ 20 MB, `.cube` extension, UTF-8 text) are parsed and validated before anything is stored: `LUT_3D_SIZE` (2–65) / `LUT_1D_SIZE` (2–65536), one LUT type per file, `TITLE`, `DOMAIN_MIN`/`DOMAIN_MAX`, `LUT_3D_INPUT_RANGE`/`LUT_1D_INPUT_RANGE`, finite numeric RGB rows, exact sample count (`N³` for 3D, `N` rows for 1D in FFmpeg's `lut1d` row layout), value range and no binary data. Accepted files are stored as `data/luts/<id>.cube` with metadata in `data/luts/index.json`.
+- **LUTs tab** (Color): **Import .cube**, the imported LUT list with real sampled swatches, format/size/file size, click to apply to the **active grade node**, a delete button per LUT, an active-LUT row with **Remove LUT**, a missing-LUT warning, and **Export .cube** to bake the active node's grade.
+- **Preview**: linked LUTs (`grade.lut = 'user:<id>'`) are sampled per pixel on the layer canvas (trilinear for 3D, linear for 1D) after the node's primary grade and before the power-window mask, so Program viewer, scopes, stills and Deliver preview show the LUT. Missing/unloaded LUTs show a **Missing LUT** badge and are skipped in the preview.
+- **FFmpeg export**: the render plan appends `lut3d=file=…:interp=trilinear` (3D) or `lut1d=file=…` (1D) for the clip's linked LUT, both for the base layer and Fusion `source` layers. A referenced LUT whose file is gone fails the job with a clear error before any temp work or partial output.
+- **Grade → .cube**: `POST /api/luts/export-grade` pushes an identity RGB lattice (17³ / 33³ / 65³; UI uses 33³) through the same FFmpeg grade filter chain (including a linked LUT), validates the result with the server parser and returns a `.cube` file that the UI downloads. A neutral node exports an exact identity cube.
+- **Tests**: `tests/luts.test.mjs` (5 tests) covers parser validation, import/list/fetch/delete, invalid uploads, 3D `lut3d` and 1D `lut1d` application in real renders with pixel checks, missing-LUT failures, and grade-bake validation plus a render round trip.
 
 ---
 
@@ -53,7 +64,7 @@ On first start the server creates `data/settings.json` with a random local autom
 - **Fairlight**
   - **EBU R128 loudness measurement**: "Measure timeline mix" renders the real FFmpeg audio mix (entire timeline or In–Out range) to a temporary WAV and measures integrated LUFS, loudness range and true peak with `ebur128=peak=true`.
   - **Normalize master to target**: −14 / −16 / −18 / −23 LUFS target; applies the difference as a static master fader offset (clamped −24…+12 dB) and asks you to re-measure to confirm.
-- **Automated tests and docs**: `tests/` (29 tests), [docs/TESTING.md](docs/TESTING.md), [docs/MACOS_NATIVE.md](docs/MACOS_NATIVE.md).
+- **Automated tests and docs**: `tests/` (34 tests incl. `tests/luts.test.mjs`), [docs/TESTING.md](docs/TESTING.md), [docs/MACOS_NATIVE.md](docs/MACOS_NATIVE.md).
 
 ---
 
@@ -65,7 +76,7 @@ On first start the server creates `data/settings.json` with a random local autom
 | **Cut** | Fast review layout with a large viewer, filmstrip timeline and quick trim tools. |
 | **Edit** | Dual viewers, multi-track timeline (V3–V1, A1–A4), select/move, trim handles (drag clip edges with live duration tooltip), blade/trim/ripple/roll/slip/slide tools, snapping, markers, titles, transitions, linked audio and undo/redo. |
 | **Fusion** | Node graph (MediaIn, MediaOut, Background, Text+, Blur, Glow, Color Corrector, Transform, Merge, Tracker). Drag nodes, wire output dot → input dot, delete nodes/wires, edit parameters in the inspector. The viewer shows the live timeline output at the playhead; the exporter mirrors the graph. |
-| **Color** | Primary controls (lift, gamma, gain, contrast, temperature, tint, exposure, saturation, highlights, shadows), 8 built-in looks baked into the grade, before/after split, live **Waveform, RGB Parade, Vectorscope and Histogram** computed from the rendered program frame. HDR, Window and Qualifier tabs state plainly what is not implemented. |
+| **Color** | Primary controls (lift, gamma, gain, contrast, temperature, tint, exposure, saturation, highlights, shadows), 8 built-in looks baked into the grade, **real `.cube` LUT import/apply/delete/export** in the LUTs tab, before/after split, live **Waveform, RGB Parade, Vectorscope and Histogram** computed from the rendered program frame. HDR, Window and Qualifier tabs state plainly what is not implemented. |
 | **Fairlight** | Channel strips (A1–A4 + Master) with faders, pan, mute/solo, 4-band EQ, compressor, metering and a timeline; the same mixer drives the program preview audio and the FFmpeg audio mix. Bus tab includes **EBU R128 loudness measurement and master normalisation**. |
 | **Deliver** | 11 format presets plus custom settings: MP4 (H.264, H.265, AV1), MOV (ProRes, DNxHR), WebM (VP9), WAV, MP3. Resolution up to DCI 4K, custom frame rate, quality/bitrate, audio codec/bitrate/sample rate/PCM depth, In/Out range, subtitle burn-in, output name, render queue with live status, cancel, download, **ffprobe verification panel, render log**, and **SRT/VTT/EDL/FCPXML export**. |
 | **AI Studio** | Assistant, Footage Search, Editing Suggestions, Smart Organize, Captions, Automation console. Local tools work with **no AI provider configured**; an OpenAI-compatible provider can be enabled for free-form chat and Whisper transcription. |
@@ -114,7 +125,8 @@ Browser (React 19 + Zustand)
 Node/Express server (server/index.mjs)                          automation/mcp-server.mjs
   ├─ projects.mjs     – JSON project store, atomic writes, backups, crash recovery, demo seed
   ├─ media.mjs        – uploads, ffprobe metadata, thumbnails, 720p proxies, offline check
-  ├─ exporter.mjs     – render queue, FFmpeg filter_complex pipeline, ffprobe verification, loudness
+  ├─ exporter.mjs     – render queue, FFmpeg filter_complex pipeline, ffprobe verification, loudness, grade → .cube bake
+  ├─ luts.mjs         – .cube parser/validator and data/luts LUT library
   ├─ interchange.mjs  – SRT, WebVTT, CMX3600 EDL, FCPXML 1.10 generators
   ├─ ai.mjs           – OpenAI-compatible chat / transcription proxy
   ├─ automation.mjs   – command queue, token auth, catalog
@@ -137,7 +149,7 @@ Statuses use the four required values. Full evidence, measurements and commands 
 | Cut | **Partially implemented** | Fast layout, large viewer, filmstrip timeline, quick trim drag and undo verified in the browser. Not implemented: dual timeline, Source tape, sync bin, multicam editing, automatic clip organisation. Scene detection exists in AI Studio. |
 | Edit | **Partially implemented** | Real frame-based multitrack timeline (V1–V3, A1–A4), trim handles, blade, ripple/roll/slip/slide, snapping, linked audio, titles, lower thirds, captions, markers, keyframes, speed/reverse/freeze, undo/redo. Trim drag and save/reopen verified. Not implemented: nested timelines/compound clips, adjustment clips, multicam sequences, optical-flow retiming, true two-clip transitions (all types render as alpha fades), stabilisation, full keyframe UI for every parameter. |
 | Fusion | **Partially implemented** | Real 2D node graph that evaluates and changes pixels in preview and export: MediaIn/Out, Background, Text+, Blur, Glow (bloom approximation), Color Corrector, Transform, Merge, Tracker (pass-through). Node add/wire/delete/undo verified. Not implemented: 3D workspace/camera/lights, roto/Bézier/paint, planar/camera tracking, true chroma/luma keyer, particles, node grouping/caching UI. |
-| Color | **Partially implemented** | Primary grading (temperature, tint, exposure, contrast, highlights, shadows, saturation, lift/gamma/gain) applied in preview and export; live waveform, RGB parade, vectorscope, histogram; before/after split; 8 built-in looks baked into grade parameters. Not implemented: real `.cube` LUT import/apply/export, HSL qualifier, power windows (UI tabs are labelled as not implemented), HDR PQ/HLG output, log/ACES/DaVinci Wide Gamut pipeline, still gallery import/export. |
+| Color | **Partially implemented** | Primary grading (temperature, tint, exposure, contrast, highlights, shadows, saturation, lift/gamma/gain) applied in preview and export; live waveform, RGB parade, vectorscope, histogram; before/after split; 8 built-in looks baked into grade parameters; **real `.cube` LUT library**: server-validated import, list/delete, linked LUT on the active node in preview (per-pixel trilinear 3D / linear 1D sampling) and FFmpeg export (`lut3d`/`lut1d`), missing-LUT failure, export active node grade to a validated 33³ `.cube`. Verified by automated tests (parser, API, pixel-diff renders, round trip) and browser UI check. Not implemented: HSL qualifier, power windows in export (graded full-frame there), HDR PQ/HLG output, log/ACES/DaVinci Wide Gamut pipeline, importing gradient stills into the gallery, multiple simultaneously linked user LUTs on one node chain (the last linked LUT wins, same as before), non-`.cube` LUT formats. |
 | Fairlight | **Partially implemented** | Mixer strips with fader, pan, mute/solo, 4-band EQ, compressor, master limiter; same values drive preview audio and the FFmpeg export mix; **EBU R128 loudness measurement** (integrated, LRA, true peak) and **master normalisation** verified. Not implemented: insert effect rack UI (de-esser, gate, reverb, delay etc.), automation lanes, ADR workflow, sidechain, surround/multibus, VST3/AU. |
 | Deliver | **Partially implemented** | Verified with real exports: H.264, H.265, ProRes 422 HQ (10-bit 4:2:2 + PCM), DNxHR HQX 1080p (10-bit 4:2:2 + PCM), AV1, VP9 WebM, WAV 16/24-bit at 44.1/48 kHz, MP3 320; burn-in subtitles change rendered pixels; 1080p burn-in on mixed real formats and a UHD 4K export both verified by ffprobe; automatic verification, render log, queue, cancel, In/Out range, SRT/VTT/EDL/FCPXML export. Not implemented: individual clip export, saved user presets, explicit CBR/VBR mode, metadata editor, hardware encoders, HDR/10-bit H.264/H.265 output. |
 | AI Studio | **Partially implemented** | Local-mode tools verified (natural-language edit commands, footage search, suggestions, smart organise, captions from transcripts, automation console, MCP). Not verified: external provider chat/Whisper transcription (no API key here). Not implemented: true speech-to-text without a provider, translation workflows, face detection, smart reframing, scene descriptions from pixels, automatic rough cuts. |
@@ -153,7 +165,7 @@ These are also shown in the relevant workspace UI where applicable, so nothing p
 - **Multicam**: no automatic angle sync, multicam viewer or sync bin (single-timeline editing only).
 - **Fusion**: 2D compositing only; no 3D workspace, keying, roto masks or point tracker. Tracker is pass-through. Glow/blur are approximations and preview vs export differ slightly.
 - **Transitions**: every type is stored with type and duration but rendered as alpha fades over the clip's own frames; there is no two-clip overlapping transition engine.
-- **Color**: primary grade only; no external `.cube` LUT import/apply/export (the 8 built-in looks are baked parameter presets), no qualifier, no power windows, no true HDR/log pipeline. HDR, Window and Qualifier tabs say so in the UI.
+- **Color**: no qualifier and no power windows (Window shapes the preview only; FFmpeg export grades the full frame); no true HDR/log/ACES pipeline. Imported `.cube` LUTs are linked per node: one linked user LUT is applied per clip chain (the last enabled node's link wins), 1D cubes must use the FFmpeg `lut1d` layout (`LUT_1D_SIZE` rows of RGB triples, 2–65536 rows), 3D cubes are limited to size 2–65, values are clamped to 0–1 on output, and files are limited to 20 MB text. Built-in looks remain baked parameter presets and are applied before a linked `.cube`. Deleted LUTs referenced by a grade make export fail with an explicit error until the link is removed. HDR, Window and Qualifier tabs state their limits in the UI.
 - **Fairlight**: no insert effects rack UI (no de-esser/gate/reverb/delay/denoise controls), no automation lanes, no ADR, no surround or multi-bus routing. The master normaliser is a static fader offset and needs re-measuring. The bundled FFmpeg has extra audio filters, but they are not exposed in the UI yet.
 - **Deliver**: software encoding only (no Apple VideoToolbox/NVENC/QSV). 4K works but is slow on CPU (see docs/TESTING.md for measured times). `drawtext` is absent in the bundled FFmpeg, so titles, Fusion text and captions are rasterised with `sharp` (Inter font; no arbitrary local font selection). No per-clip export, saved custom presets, CBR/VBR selector, metadata editor, HDR output or 2-pass encoding.
 - **Codec support**: decode/import has been tested with ProRes, DNxHR, HEVC, MPEG-2 in MXF, H.264, WAV, AIFF, PNG, TIFF, JPEG. BRAW, R3D, ARRIRAW, CinemaDNG, EXR and other camera raws were not tested and are not supported unless FFmpeg decodes them; nothing in the UI claims they are.
@@ -166,7 +178,7 @@ These are also shown in the relevant workspace UI where applicable, so nothing p
 
 ## Data and privacy
 
-Everything runs locally. `data/` holds uploaded/converted media (`media/`), proxies (`proxies/`), thumbnails (`thumbs/`), exports (`exports/`), temporary files (`tmp/`), projects (`projects/`), project backups (`backups/<project-id>/`) and `settings.json` (AI configuration and automation token). Do not commit `data/settings.json` or client media. AI keys never leave the local server except in requests to the configured provider.
+Everything runs locally. `data/` holds uploaded/converted media (`media/`), proxies (`proxies/`), thumbnails (`thumbs/`), exports (`exports/`), temporary files (`tmp/`), projects (`projects/`), project backups (`backups/<project-id>/`), imported LUTs (`luts/<id>.cube` + `luts/index.json`) and `settings.json` (AI configuration and automation token). Do not commit `data/settings.json` or client media. AI keys never leave the local server except in requests to the configured provider.
 
 ## Documentation
 

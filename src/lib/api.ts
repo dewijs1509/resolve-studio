@@ -1,4 +1,4 @@
-import type { AIConfig, AutomationResult, ExportSettings, LoudnessResult, MediaItem, Project, ProjectBackup, ProjectSummary, RenderJob } from '../types';
+import type { AIConfig, AutomationResult, ExportedGradeLut, ExportSettings, LoudnessResult, LutMeta, MediaItem, Project, ProjectBackup, ProjectSummary, RenderJob } from '../types';
 
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) } });
@@ -31,6 +31,18 @@ export const api = {
   interchange: (kind: 'srt' | 'vtt' | 'edl' | 'fcpxml', project: Project) => jsonFetch<{ fileName: string; mime: string; content: string }>('/api/interchange', { method: 'POST', body: JSON.stringify({ kind, project }) }),
   loudness: (project: Project, range: { startFrame: number; endFrame: number } | null) => jsonFetch<{ loudness: LoudnessResult }>('/api/analysis/loudness', { method: 'POST', body: JSON.stringify({ project, range }) }),
   jobLogUrl: (id: string) => `/api/export/jobs/${encodeURIComponent(id)}/log`,
+
+  listLuts: () => jsonFetch<{ luts: LutMeta[] }>('/api/luts'),
+  uploadLut: async (file: File): Promise<{ lut: LutMeta }> => {
+    const form = new FormData(); form.append('file', file, file.name);
+    const res = await fetch('/api/luts', { method: 'POST', body: form });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((data as { error?: string }).error || `LUT import failed (${res.status})`);
+    return data as { lut: LutMeta };
+  },
+  getLutData: (id: string) => jsonFetch<{ lut: LutMeta; data: string; encoding: string }>(`/api/luts/${encodeURIComponent(id)}`),
+  deleteLut: (id: string) => jsonFetch<{ ok: boolean }>(`/api/luts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  exportGradeLut: (input: { project: Project; clipId: string; nodeId?: string | null; size?: number; title?: string }) => jsonFetch<ExportedGradeLut>('/api/luts/export-grade', { method: 'POST', body: JSON.stringify(input) }),
 
   uploadFiles: (files: File[], onProgress?: (pct: number) => void): Promise<{ items: Array<Partial<MediaItem> & { error?: string; originalName?: string }> }> => new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest(); xhr.open('POST', '/api/media/upload'); xhr.responseType = 'json';

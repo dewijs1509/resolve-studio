@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import type {
   AIConfig, CameraReport, CaptionCue, ClipTransition, ExportSettings, FusionComp, FusionEdge, FusionNode,
-  Grade, GradeNode, Marker, MediaItem, MixerStrip, ProductionNote, Project, ProjectSummary, RenderJob, Shot,
+  Grade, GradeNode, LutMeta, Marker, MediaItem, MixerStrip, ProductionNote, Project, ProjectSummary, RenderJob, Shot,
   TimelineClip, TitleStyle, ToolMode, TranscriptDoc, TranscriptSegment, WorkspaceId,
 } from './types';
 import { api } from './lib/api';
+import { decodeLutFloats, dropLut, getLut, lutIdFromRef, putLut } from './lib/luts';
 import {
   DEFAULT_EXPORT_SETTINGS, DEFAULT_SETTINGS, DEFAULT_TRACKS, LUT_LOOKS, bakeLut, createDefaultFusionComp,
   createGradeNode, defaultGrade, defaultMixer, defaultTransform, nowIso, titleStylePreset,
@@ -34,13 +35,14 @@ const DEFAULT_LAYOUT: LayoutState = {
   colorLeft: 340, colorRight: 330, fairlightRight: 400, fairlightViewerHeight: 280,
   deliverLeft: 350, deliverRight: 390, aiLeft: 250, timelineZoom: 78, cinemaLeft: 360,
 };
+const safeExportName = (s: string) => s.replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'grade';
 function loadLayout(): LayoutState {
   try { const raw = localStorage.getItem('resolve.layout.v1'); if (raw) return { ...DEFAULT_LAYOUT, ...JSON.parse(raw) }; } catch { /* ignore */ }
   return { ...DEFAULT_LAYOUT };
 }
 
 export interface UIState {
-  project: Project | null; projects: ProjectSummary[]; workspace: WorkspaceId; ready: boolean; loadingError: string | null; offlineMediaIds: string[];
+  project: Project | null; projects: ProjectSummary[]; workspace: WorkspaceId; ready: boolean; loadingError: string | null; offlineMediaIds: string[]; luts: LutMeta[];
   selectedClipId: string | null; selectedClipIds: string[]; hoveredClipId: string | null;
   selectedMediaId: string | null; selectedMediaIds: string[]; sourceMediaId: string | null;
   activeBin: string; mediaView: MediaView; mediaSort: 'name' | 'date' | 'duration'; mediaSearch: string;
@@ -108,6 +110,9 @@ export interface Actions {
 
   addGradeNode: (clipId: string) => void; removeGradeNode: (clipId: string, nodeId: string) => void; setActiveGradeNode: (nodeId: string) => void;
   resetGradeNode: (clipId: string, nodeId: string) => void; applyLutToActive: (lutId: string) => void;
+  refreshLuts: () => Promise<void>; loadLutData: (id: string) => Promise<boolean>; importLutFile: (file: File) => Promise<LutMeta | null>;
+  applyUserLutToActive: (lutId: string) => Promise<void>; removeLutFromActive: () => void; deleteImportedLut: (id: string) => Promise<void>;
+  exportActiveGradeLut: (opts?: { size?: number }) => Promise<boolean>;
   captureGradeStill: (name: string, thumbUrl: string) => void; applyGradeStill: (stillId: string) => void; removeGradeStill: (stillId: string) => void;
   ensureFusion: (clipId: string) => FusionComp; updateFusion: (clipId: string, updater: (comp: FusionComp) => FusionComp, coalesceKey?: string) => void;
   addMarkerAt: (frame: number, color?: Marker['color'], name?: string, note?: string, source?: Marker['source']) => void;
@@ -212,7 +217,7 @@ export const useStore = create<Store>((set, get) => {
   };
 
   return {
-    project: null, projects: [], workspace: 'edit', ready: false, loadingError: null, offlineMediaIds: [],
+    project: null, projects: [], workspace: 'edit', ready: false, loadingError: null, offlineMediaIds: [], luts: [],
     selectedClipId: null, selectedClipIds: [], hoveredClipId: null, selectedMediaId: null, selectedMediaIds: [], sourceMediaId: null,
     activeBin: 'all', mediaView: 'grid', mediaSort: 'name', mediaSearch: '',
     playhead: 0, isPlaying: false, loop: false, playbackRate: 1, inPoint: null, outPoint: null,
@@ -257,6 +262,7 @@ export const useStore = create<Store>((set, get) => {
           saveState: 'saved', lastSavedAt: p.updatedAt || null, saveError: null,
         });
         void get().refreshProjects();
+        void get().refreshLuts();
         void get().checkOfflineMedia();
       } catch (err) { set({ ready: true, loadingError: (err as Error).message || 'Could not open the project.' }); }
     },
@@ -522,6 +528,68 @@ export const useStore = create<Store>((set, get) => {
       const look = LUT_LOOKS.find(l => l.id === lutId); if (!look) return;
       get().mutate(`Apply ${look.name}`, p => ({ ...p, clips: p.clips.map(c => c.id !== clip.id ? c : { ...c, gradeNodes: c.gradeNodes.map(n => n.id === nodeId ? { ...n, grade: bakeLut(defaultGrade(), lutId) } : n) }) }));
       get().toast(`${look.name} applied to ${clip.name}.`, 'success');
+    },
+    async refreshLuts() {
+      try {
+        const { luts } = await api.listLuts(); set({ luts });
+        const ids = new Set(luts.map(l => l.id));
+        for (const c of get().project?.clips || []) for (const n of c.gradeNodes || []) { const id = lutIdFromRef(n.grade?.lut); if (id) ids.add(id); }
+        await Promise.all([...ids].map(async id => { if (!getLut(id)) await get().loadLutData(id); }));
+      } catch { /* keep the current library list */ }
+    },
+    async loadLutData(id) {
+      if (getLut(id)) return true;
+      try {
+        const res = await api.getLutData(id);
+        putLut({ id, name: res.lut.name, kind: res.lut.kind, size: res.lut.size, domainMin: [res.lut.domainMin[0] ?? 0, res.lut.domainMin[1] ?? 0, res.lut.domainMin[2] ?? 0], domainMax: [res.lut.domainMax[0] ?? 1, res.lut.domainMax[1] ?? 1, res.lut.domainMax[2] ?? 1], data: decodeLutFloats(res.data) });
+        return true;
+      } catch { return false; }
+    },
+    async importLutFile(file) {
+      try {
+        const { lut } = await api.uploadLut(file);
+        await get().refreshLuts();
+        get().toast(`Imported LUT “${lut.name}” (${lut.kind === '3d' ? `3D ${lut.size}³` : `1D ${lut.size}`}).`, 'success');
+        return lut;
+      } catch (err) { get().toast((err as Error).message || 'LUT import failed.', 'error'); return null; }
+    },
+    async applyUserLutToActive(lutId) {
+      const s = get(); if (!s.selectedClipId) { get().toast('Select a clip first.', 'info'); return; }
+      const clip = getClip(s.project!, s.selectedClipId); const nodeId = s.activeGradeNode || clip?.gradeNodes[0]?.id; if (!clip || !nodeId) return;
+      const lut = s.luts.find(l => l.id === lutId); if (!lut) return;
+      if (!(await get().loadLutData(lutId))) { get().toast(`Could not load LUT “${lut.name}” for the preview.`, 'error'); return; }
+      get().updateClipGrade(clip.id, nodeId, { lut: `user:${lutId}` }, `grade:${clip.id}:${nodeId}:lut`);
+      get().toast(`${lut.name} applied to ${clip.name}.`, 'success');
+    },
+    removeLutFromActive() {
+      const s = get(); if (!s.selectedClipId) return;
+      const clip = getClip(s.project!, s.selectedClipId); const nodeId = s.activeGradeNode || clip?.gradeNodes[0]?.id; if (!clip || !nodeId) return;
+      get().updateClipGrade(clip.id, nodeId, { lut: 'none' }, `grade:${clip.id}:${nodeId}:lut`);
+      get().toast('LUT removed from the active node.', 'info');
+    },
+    async deleteImportedLut(id) {
+      const lut = get().luts.find(l => l.id === id);
+      try {
+        await api.deleteLut(id); dropLut(id); set(s => ({ luts: s.luts.filter(l => l.id !== id) }));
+        let refs = 0; for (const c of get().project?.clips || []) for (const n of c.gradeNodes || []) if (n.grade?.lut === `user:${id}`) refs++;
+        if (refs) get().toast(`Deleted “${lut?.name || id}”. ${refs} color node${refs === 1 ? '' : 's'} still reference it; remove the LUT link before exporting.`, 'warning');
+        else get().toast(`Deleted LUT “${lut?.name || id}”.`, 'success');
+      } catch (err) { get().toast((err as Error).message || 'Could not delete LUT.', 'error'); }
+    },
+    async exportActiveGradeLut(opts) {
+      const s = get(); const project = s.project; if (!project) return false;
+      if (!s.selectedClipId) { get().toast('Select a clip first.', 'info'); return false; }
+      const clip = getClip(project, s.selectedClipId); const nodeId = s.activeGradeNode || clip?.gradeNodes[0]?.id; if (!clip || !nodeId) return false;
+      const node = clip.gradeNodes.find(n => n.id === nodeId);
+      try {
+        const out = await api.exportGradeLut({ project, clipId: clip.id, nodeId, size: opts?.size || 33, title: `${clip.name} · ${node?.name || 'Grade'}` });
+        const fileName = `${safeExportName(project.name)}_${safeExportName(clip.name)}_${safeExportName(node?.name || 'Grade')}_${out.size}.cube`;
+        const blob = new Blob([out.content], { type: 'text/plain;charset=utf-8' }); const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        get().toast(`Exported “${fileName}” (3D ${out.size}³, ${Math.max(1, Math.round(out.bytes / 1024))} KB).`, 'success');
+        return true;
+      } catch (err) { get().toast((err as Error).message || 'Grade export failed.', 'error'); return false; }
     },
     captureGradeStill(name, thumbUrl) {
       const s = get(); if (!s.selectedClipId) return; const clip = getClip(s.project!, s.selectedClipId); if (!clip) return; const nodeId = s.activeGradeNode || clip.gradeNodes[0]?.id; const node = clip.gradeNodes.find(n => n.id === nodeId) || clip.gradeNodes[0];

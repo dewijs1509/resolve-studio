@@ -599,3 +599,15 @@
 .fl-loud-grid em { font-style: normal; font-size: 9px; color: var(--text-3); font-family: var(--font); font-weight: 500; }
 .fl-loud-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
 .fl-loud-row > :first-child { flex: 1; min-width: 0; }
+
+/* Color · imported .cube LUT library */
+.lut-file-input { display: none; }
+.lut-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 10px; border: 1px dashed #2a3441; border-radius: 6px; background: #0e1217; text-align: center; color: var(--text-3); font-size: 9px; line-height: 1.45; }
+.lut-empty strong { color: #c9d3de; font-size: 10px; }
+.lut-empty svg { color: var(--accent-2); }
+.lut-user-item { position: relative; display: flex; min-width: 0; }
+.lut-user-item .lut-card { flex: 1; padding-right: 24px; cursor: pointer; }
+.lut-del { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; display: grid; place-items: center; border-radius: 4px; border: 0; background: transparent; color: var(--text-3); }
+.lut-del:hover { color: #ff9a9a; background: rgba(255, 90, 90, 0.14); }
+.lut-active-row { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 5px; background: #12171e; border: 1px solid #26303c; }
+.lut-active-name { flex: 1; min-width: 0; font-size: 9px; font-weight: 600; color: #e5ecf3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

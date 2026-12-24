@@ -5,6 +5,7 @@ import { clipAlphaAt, clipEnd, timelineEnd } from './edit';
 import { combineGradeNodes, gradeCss, gradeOverlays } from './grade';
 import { evalFusionComp, type FxFilters, type FxLayer, type FxPlan } from './fusion';
 import { clamp } from './time';
+import { applyLutToCanvas, getLut, lutIdFromRef } from './luts';
 
 // ---------------------------------------------------------------------------
 // Media element pool
@@ -332,6 +333,13 @@ function currentFxFilter(grade: Grade, plan: FxPlan, W: number): string {
   return [gradeCss(grade), fxFilterString(plan.baseFilters, W)].filter(Boolean).join(' ');
 }
 
+/** Applies a linked imported LUT ('user:<id>') pixel-by-pixel to the layer canvas. Missing/unloaded LUTs are skipped here; export fails clearly instead. */
+function applyLinkedLut(actx: CanvasRenderingContext2D, W: number, H: number, grade: Grade): void {
+  const id = lutIdFromRef(grade.lut); if (!id) return;
+  const table = getLut(id); if (!table) return;
+  applyLutToCanvas(actx, W, H, table);
+}
+
 function drawMediaLayer(
   ctx: CanvasRenderingContext2D, src: CanvasImageSource, sw: number, sh: number, W: number, H: number,
   grade: Grade, filters: FxFilters, filters2: string, opacity: number, tx: { scale: number; x: number; y: number; angle: number }, windowMask: Grade['window'] | null,
@@ -353,6 +361,7 @@ function drawMediaLayer(
     actx.globalCompositeOperation = ov.mode; actx.globalAlpha = ov.alpha; actx.fillStyle = ov.color; actx.fillRect(0, 0, W, H);
   }
   actx.restore();
+  applyLinkedLut(actx, W, H, grade);
   const w = windowMask && windowMask.enabled ? windowMask : grade.window && grade.window.enabled ? grade.window : null;
   if (w) { applyWindowMask(actx, a, b, bctx, W, H, { ...grade, window: w }); }
   ctx.save(); ctx.globalAlpha *= clamp(opacity, 0, 1); ctx.drawImage(a, 0, 0); ctx.restore();

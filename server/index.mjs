@@ -1,4 +1,5 @@
 import express from 'express';
+import multer from 'multer';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,8 @@ import {
   MEDIA_DIR, THUMBS_DIR, PROXIES_DIR, EXPORTS_DIR, TMP_DIR, ROOT_DIR,
 } from './projects.mjs';
 import { upload, importUploadedFiles, importUploadedFile, missingMediaFiles, systemInfo } from './media.mjs';
-import { startRenderJob, getJob, listJobs, cancelJob, analyzeLoudness, jobLogText } from './exporter.mjs';
+import { startRenderJob, getJob, listJobs, cancelJob, analyzeLoudness, jobLogText, exportGradeCube } from './exporter.mjs';
+import { listLuts, saveLut, readLutData, deleteLut } from './luts.mjs';
 import { buildInterchange } from './interchange.mjs';
 import { publicAIConfig, updateAIConfig, loadSettings } from './settings.mjs';
 import { testProvider, aiChat, transcribeAudio } from './ai.mjs';
@@ -138,6 +140,32 @@ app.post('/api/ai/transcribe', wrap(async (req, res) => {
   const settings = loadSettings(); void settings;
   const result = await transcribeAudio({ ffmpegPath: systemInfo().ffmpeg, mediaPath, language });
   res.json(result);
+}));
+
+// ---- LUT library (.cube import, list, fetch, delete) and grade export ----
+const lutUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1 } });
+app.get('/api/luts', wrap(async (_req, res) => res.json({ luts: listLuts() })));
+app.post('/api/luts', (req, res, next) => lutUpload.single('file')(req, res, (err) => {
+  if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'LUT file is larger than the 20 MB limit.' : err.message });
+  next();
+}), wrap(async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No .cube file received.' });
+  const lut = saveLut({ buffer: req.file.buffer, originalName: req.file.originalname });
+  res.status(201).json({ lut });
+}));
+app.get('/api/luts/:id', wrap(async (req, res) => {
+  const data = readLutData(req.params.id); if (!data) return res.status(404).json({ error: 'LUT not found.' });
+  const bytes = Buffer.from(data.data.buffer, data.data.byteOffset, data.data.byteLength);
+  res.json({ lut: data.meta, data: bytes.toString('base64'), encoding: 'float32le' });
+}));
+app.delete('/api/luts/:id', wrap(async (req, res) => {
+  if (!deleteLut(req.params.id)) return res.status(404).json({ error: 'LUT not found.' });
+  res.json({ ok: true });
+}));
+app.post('/api/luts/export-grade', wrap(async (req, res) => {
+  const project = req.body?.project;
+  if (!project || !Array.isArray(project.clips)) return res.status(400).json({ error: 'A project document is required.' });
+  res.json(await exportGradeCube(project, { clipId: req.body?.clipId, nodeId: req.body?.nodeId, size: req.body?.size, title: req.body?.title }));
 }));
 
 // ---- Automation queue & MCP bridge ----

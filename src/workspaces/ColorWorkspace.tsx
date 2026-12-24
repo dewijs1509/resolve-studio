@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Aperture, Camera, Check, ChevronRight, CircleSlash, Copy, Eye, EyeOff, Grid2X2, Image as ImageIcon, Info, Layers, Plus, RotateCcw, SlidersHorizontal, Sparkles, SquareDashed, Target, Trash2, TriangleAlert, Wand2, X,
+  Aperture, Camera, Check, ChevronRight, CircleSlash, Copy, Download, Eye, EyeOff, Grid2X2, Image as ImageIcon, Info, Layers, Plus, RotateCcw, SlidersHorizontal, Sparkles, SquareDashed, Target, Trash2, TriangleAlert, Upload, Wand2, X,
 } from 'lucide-react';
 import { useStore } from '../store';
 import { ProgramMonitor, useCaptionsPref } from '../components/Viewer';
@@ -10,6 +10,7 @@ import { clamp, uid } from '../lib/time';
 import { LUT_LOOKS } from '../lib/defaults';
 import { combineGradeNodes, gradeIsNeutral, gradeShortLabel } from '../lib/grade';
 import { getProgramCanvas, onProgramCanvas } from '../lib/playback';
+import { EMPTY_LUT_SWATCH, getLut, lutIdFromRef, lutSwatch } from '../lib/luts';
 import type { ClipTransition, Grade, GradeNode, GradeWindow, Project, TimelineClip } from '../types';
 
 type PaletteTab = 'primaries' | 'wheels' | 'curves' | 'hdr' | 'window' | 'qualifier' | 'luts';
@@ -151,6 +152,17 @@ function Palette({ clip, node, tab, setTab }: { clip: TimelineClip; node: GradeN
   const setArr = (field: 'lift' | 'gamma' | 'gain', value: [number, number, number], key: string) => patch({ [field]: value } as Partial<Grade>, key);
   const setChannel = (ch: number, field: 'lift' | 'gamma' | 'gain', value: number) => { const arr = [...g[field]] as [number, number, number]; arr[ch] = Number(value.toFixed(3)); patch({ [field]: arr } as Partial<Grade>, `${field}${ch}`); };
   const [curveCh, setCurveCh] = useState<'master' | 0 | 1 | 2>('master');
+  const luts = useStore(s => s.luts);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [importing, setImporting] = useState(false); const [exporting, setExporting] = useState(false);
+  const onImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    setImporting(true); try { await useStore.getState().importLutFile(f); } finally { setImporting(false); }
+  };
+  const onExportGrade = async () => {
+    useStore.getState().selectClip(clipId); useStore.getState().setActiveGradeNode(nodeId);
+    setExporting(true); try { await useStore.getState().exportActiveGradeLut({ size: 33 }); } finally { setExporting(false); }
+  };
   const setWindow = (p: Partial<GradeWindow>, key: string) => patch({ window: { ...g.window, ...p } }, `win-${key}`);
   const tabs: Array<[PaletteTab, string]> = [['primaries', 'Primaries'], ['wheels', 'Wheels'], ['curves', 'Curves'], ['hdr', 'HDR'], ['window', 'Window'], ['qualifier', 'Qualifier'], ['luts', 'LUTs']];
   return (
@@ -240,28 +252,72 @@ function Palette({ clip, node, tab, setTab }: { clip: TimelineClip; node: GradeN
             <div className="fusion-note warn"><TriangleAlert size={14} /><div><strong>HSL qualifier & secondary keying are not available in this build</strong><span>There is no per-pixel qualifier stage in the preview or FFmpeg render pipeline, so this panel has no active controls. Use the primary wheels, curves and HDR palette for global grades, or the LUT looks for secondary-style colour separation.</span></div></div>
           </div>
         )}
-        {tab === 'luts' && (
-          <div className="palette-stack">
-            <div className="palette-head"><span className="palette-head-title">Built-in Look LUTs</span><Button size="xs" variant="ghost" icon={<RotateCcw size={11} />} onClick={() => { useStore.getState().resetGradeNode(clipId, nodeId); useStore.getState().toast('Look removed. Node reset to neutral.', 'info'); }}>Remove Look</Button></div>
-            <div className="lut-grid">
-              {LUT_LOOKS.map(l => {
-                const active = g.lut === l.id;
-                return <button key={l.id} type="button" className={`lut-card ${active ? 'active' : ''}`} onClick={() => { useStore.getState().selectClip(clipId); useStore.getState().setActiveGradeNode(nodeId); useStore.getState().applyLutToActive(l.id); }} title={`${l.description} — replaces the active node grade with this baked look`}>
-                  <span className="lut-swatch">{l.swatch.map((c, i) => <i key={i} style={{ background: c }} />)}</span>
-                  <span className="lut-text"><strong>{l.name}</strong><em>{l.family}</em></span>
-                  {active && <Check size={12} className="lut-check" />}
-                </button>;
-              })}
+        {tab === 'luts' && (() => {
+          const activeRef = g.lut || 'none';
+          const activeUserId = lutIdFromRef(activeRef);
+          const activeUserLut = activeUserId ? luts.find(l => l.id === activeUserId) : null;
+          const activeMissing = !!activeUserId && !activeUserLut;
+          const removeActiveLut = () => { useStore.getState().selectClip(clipId); useStore.getState().setActiveGradeNode(nodeId); useStore.getState().removeLutFromActive(); };
+          return (
+            <div className="palette-stack">
+              <div className="palette-head">
+                <span className="palette-head-title">Color LUTs · .cube</span>
+                <Button size="xs" variant="outline" icon={<Upload size={11} />} disabled={importing} onClick={() => fileRef.current?.click()}>{importing ? 'Importing…' : 'Import .cube'}</Button>
+                <input ref={fileRef} className="lut-file-input" type="file" accept=".cube" onChange={onImportFile} aria-label="Import .cube LUT file" />
+              </div>
+              {activeUserLut && (
+                <div className="lut-active-row"><Badge tone="purple">ACTIVE NODE</Badge><span className="lut-active-name" title={activeUserLut.fileName}>{activeUserLut.name}</span><Button size="xs" variant="ghost" onClick={removeActiveLut}>Remove LUT</Button></div>
+              )}
+              {activeMissing && (
+                <div className="palette-note warn"><TriangleAlert size={13} /><span>The active node references a LUT that is not in the library (<b>{activeUserId}</b>). Re-import the .cube file or remove the link before exporting. <button type="button" onClick={removeActiveLut}>Remove missing LUT</button></span></div>
+              )}
+              {luts.length === 0 ? (
+                <div className="lut-empty"><Upload size={16} /><strong>No imported LUTs</strong><span>Import a 1D or 3D .cube file (up to 20 MB). The server validates the header, domain and sample count before it is stored in the LUT library.</span></div>
+              ) : (
+                <div className="lut-grid">
+                  {luts.map(l => {
+                    const table = getLut(l.id); const sw = table ? lutSwatch(table) : EMPTY_LUT_SWATCH;
+                    const active = activeRef === `user:${l.id}`;
+                    return (
+                      <div key={l.id} className={`lut-user-item ${active ? 'active' : ''}`}>
+                        <button type="button" className={`lut-card ${active ? 'active' : ''}`} onClick={() => { useStore.getState().selectClip(clipId); useStore.getState().setActiveGradeNode(nodeId); void useStore.getState().applyUserLutToActive(l.id); }} title={`${l.title || l.name} — ${l.kind === '3d' ? `3D ${l.size}³ (${l.rows.toLocaleString()} samples)` : `1D ${l.size} samples`} — ${l.fileName}. Click to apply to ${node.name}.`}>
+                          <span className="lut-swatch">{sw.map((c, i) => <i key={i} style={{ background: c }} />)}</span>
+                          <span className="lut-text"><strong>{l.name}</strong><em>{l.kind === '3d' ? `3D ${l.size}³` : `1D ${l.size}`} · {Math.max(1, Math.round(l.bytes / 1024))} KB</em></span>
+                          {active && <Check size={12} className="lut-check" />}
+                        </button>
+                        <button type="button" className="lut-del" title={`Delete “${l.name}” from the LUT library`} onClick={() => { void useStore.getState().deleteImportedLut(l.id); }}><Trash2 size={11} /></button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="palette-note"><Info size={13} /><span>Imported .cube LUTs are linked to the active node (<b>grade.lut = user:id</b>), not baked: the preview samples them per pixel and FFmpeg renders them with <b>lut3d</b> or <b>lut1d</b>. Delete removes the file from the server library.</span></div>
+
+              <div className="palette-head" style={{ marginTop: 4 }}><span className="palette-head-title">Export Active Node</span><Button size="xs" variant="outline" icon={<Download size={11} />} disabled={exporting} onClick={onExportGrade}>{exporting ? 'Baking…' : 'Export .cube'}</Button></div>
+              <div className="palette-note"><Info size={13} /><span>Bakes the active node <b>{node.name}</b> of “{clip.name}” to a 33³ 3D .cube with the same FFmpeg grade chain the exporter uses (including a linked LUT), sampled through an identity RGB lattice and validated on the server.</span></div>
+
+              <div className="palette-head" style={{ marginTop: 4 }}><span className="palette-head-title">Built-in Look LUTs</span><Button size="xs" variant="ghost" icon={<RotateCcw size={11} />} onClick={() => { useStore.getState().resetGradeNode(clipId, nodeId); useStore.getState().toast('Look removed. Node reset to neutral.', 'info'); }}>Remove Look</Button></div>
+              <div className="lut-grid">
+                {LUT_LOOKS.map(l => {
+                  const active = g.lut === l.id;
+                  return <button key={l.id} type="button" className={`lut-card ${active ? 'active' : ''}`} onClick={() => { useStore.getState().selectClip(clipId); useStore.getState().setActiveGradeNode(nodeId); useStore.getState().applyLutToActive(l.id); }} title={`${l.description} — replaces the active node grade with this baked look`}>
+                    <span className="lut-swatch">{l.swatch.map((c, i) => <i key={i} style={{ background: c }} />)}</span>
+                    <span className="lut-text"><strong>{l.name}</strong><em>{l.family}</em></span>
+                    {active && <Check size={12} className="lut-check" />}
+                  </button>;
+                })}
+              </div>
+              <div className="palette-note"><Info size={13} /><span>Looks are baked into the active node’s real grade parameters (temperature, contrast, colour balance and so on), so they work identically in preview and export. A built-in look and an imported .cube can be combined on one node: the look adjusts the parameters, the .cube is applied after them.</span></div>
             </div>
-            <div className="palette-note"><Info size={13} /><span>Looks are baked into the active node’s real grade parameters (temperature, contrast, colour balance and so on), so they work identically in preview and export. Importing external .cube LUT files is not implemented.</span></div>
-          </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );
 }
 
 function NodeGraphPanel({ clip, activeNodeId }: { clip: TimelineClip; activeNodeId: string | null }) {
+  const luts = useStore(s => s.luts);
   const setActive = (id: string) => useStore.getState().setActiveGradeNode(id);
   const remove = (id: string) => { if (clip.gradeNodes.length <= 1) { useStore.getState().toast('A clip needs at least one color node.', 'info'); return; } useStore.getState().removeGradeNode(clip.id, id); };
   const toggle = (id: string) => useStore.getState().mutate('Toggle Color Node', p => ({ ...p, clips: p.clips.map(c => c.id !== clip.id ? c : { ...c, gradeNodes: c.gradeNodes.map(n => n.id === id ? { ...n, enabled: !n.enabled } : n) }) }));
@@ -271,12 +327,14 @@ function NodeGraphPanel({ clip, activeNodeId }: { clip: TimelineClip; activeNode
       <div className="color-nodes-scroll">
         {clip.gradeNodes.map((n, i) => {
           const g = n.grade; const active = n.id === activeNodeId; const look = LUT_LOOKS.find(l => l.id === g.lut);
+          const userId = lutIdFromRef(g.lut); const userLut = userId ? luts.find(l => l.id === userId) : null; const missingLut = !!userId && !userLut;
+          const userTable = userId ? getLut(userId) : null; const sw = userTable ? lutSwatch(userTable) : EMPTY_LUT_SWATCH;
           return (
             <React.Fragment key={n.id}>
               <div className={`color-node ${active ? 'active' : ''} ${n.enabled ? '' : 'disabled'}`} onClick={() => setActive(n.id)} title={`${n.name} — click to make active`}>
                 <div className="color-node-top"><span className="color-node-num">{String(i + 1).padStart(2, '0')}</span><strong>{n.name}</strong><button type="button" title={n.enabled ? 'Disable node' : 'Enable node'} onClick={e => { e.stopPropagation(); toggle(n.id); }}>{n.enabled ? <Eye size={11} /> : <EyeOff size={11} />}</button><button type="button" title="Delete node" disabled={clip.gradeNodes.length <= 1} onClick={e => { e.stopPropagation(); remove(n.id); }}><X size={11} /></button></div>
-                <div className="color-node-body" style={{ background: look ? `linear-gradient(120deg, ${look.swatch[0]}, ${look.swatch[1]} 55%, ${look.swatch[2]})` : 'linear-gradient(120deg, #1b222c, #252d3a)' }}><span>{gradeShortLabel(g)}</span></div>
-                <div className="color-node-foot">{look && <Badge tone="purple">{look.name.split(' · ')[0]}</Badge>}{g.window.enabled && <Badge tone="blue">Window</Badge>}{!n.enabled && <Badge tone="default">Bypassed</Badge>}</div>
+                <div className="color-node-body" style={{ background: look ? `linear-gradient(120deg, ${look.swatch[0]}, ${look.swatch[1]} 55%, ${look.swatch[2]})` : userId ? `linear-gradient(120deg, ${sw[0]}, ${sw[1]} 55%, ${sw[2]})` : 'linear-gradient(120deg, #1b222c, #252d3a)' }}><span>{gradeShortLabel(g)}</span></div>
+                <div className="color-node-foot">{look && <Badge tone="purple">{look.name.split(' · ')[0]}</Badge>}{userLut && <Badge tone="purple">{userLut.name}</Badge>}{missingLut && <Badge tone="red">Missing LUT</Badge>}{g.window.enabled && <Badge tone="blue">Window</Badge>}{!n.enabled && <Badge tone="default">Bypassed</Badge>}</div>
               </div>
               {i < clip.gradeNodes.length - 1 && <span className="color-node-link"><ChevronRight size={14} /></span>}
             </React.Fragment>
@@ -290,6 +348,7 @@ function NodeGraphPanel({ clip, activeNodeId }: { clip: TimelineClip; activeNode
 
 function GalleryPanel({ clip }: { clip: TimelineClip }) {
   const stills = useStore(s => s.project?.gradeStills || []);
+  const luts = useStore(s => s.luts);
   const capture = () => { const canvas = getProgramCanvas(); if (!canvas) { useStore.getState().toast('No Program viewer frame is available to capture. Move the playhead over a picture clip.', 'warning'); return; } let url = ''; try { url = canvas.toDataURL('image/jpeg', 0.72); } catch { useStore.getState().toast('Could not capture the viewer frame.', 'error'); return; } const name = window.prompt('Grade still name', `${clip.name} · Grade ${stills.length + 1}`); if (!name || !name.trim()) return; useStore.getState().captureGradeStill(name.trim(), url); useStore.getState().toast(`Still “${name.trim()}” saved to the Gallery.`, 'success'); };
   return (
     <div className="color-gallery-panel">
@@ -300,7 +359,7 @@ function GalleryPanel({ clip }: { clip: TimelineClip }) {
           {stills.map((s, i) => (
             <div key={s.id} className="gallery-card">
               <div className="gallery-thumb"><img src={s.thumbUrl} alt={s.name} />{i === 0 && <span className="gallery-badge">Hero</span>}</div>
-              <div className="gallery-meta"><strong title={s.name}>{s.name}</strong><em>{s.clipName || 'Grade still'} · {s.grade.lut && s.grade.lut !== 'none' ? (LUT_LOOKS.find(l => l.id === s.grade.lut)?.name.split(' · ')[0] || 'Look') : gradeShortLabel(s.grade)}</em></div>
+              <div className="gallery-meta"><strong title={s.name}>{s.name}</strong><em>{s.clipName || 'Grade still'} · {s.grade.lut && s.grade.lut !== 'none' ? (LUT_LOOKS.find(l => l.id === s.grade.lut)?.name.split(' · ')[0] || (lutIdFromRef(s.grade.lut) ? (luts.find(l => l.id === lutIdFromRef(s.grade.lut))?.name || 'Missing LUT') : 'Look')) : gradeShortLabel(s.grade)}</em></div>
               <div className="gallery-actions"><Button size="xs" variant="outline" onClick={() => { useStore.getState().selectClip(clip.id); useStore.getState().applyGradeStill(s.id); useStore.getState().toast(`Applied “${s.name}” to ${clip.name}.`, 'success'); }}>Apply</Button><Button size="xs" variant="ghost" title="Delete still" onClick={() => useStore.getState().removeGradeStill(s.id)}><Trash2 size={11} /></Button></div>
             </div>
           ))}
@@ -311,7 +370,7 @@ function GalleryPanel({ clip }: { clip: TimelineClip }) {
 }
 
 export function ColorWorkspace() {
-  const project = useStore(s => s.project); const layout = useStore(s => s.layout); const setLayout = useStore(s => s.setLayout); const selectedClipId = useStore(s => s.selectedClipId); const activeGradeNode = useStore(s => s.activeGradeNode);
+  const project = useStore(s => s.project); const layout = useStore(s => s.layout); const setLayout = useStore(s => s.setLayout); const selectedClipId = useStore(s => s.selectedClipId); const activeGradeNode = useStore(s => s.activeGradeNode); const luts = useStore(s => s.luts);
   const [tab, setTab] = useState<PaletteTab>('primaries'); const [plain, setPlain] = useState(false); const [colorBottom, setColorBottom] = useState(248); const [caps, toggleCaps] = useCaptionsPref();
   const clip = useMemo(() => { if (!project) return null; return project.clips.find(c => c.id === selectedClipId && c.kind === 'video') || project.clips.find(c => c.kind === 'video') || null; }, [project?.clips, selectedClipId]);
   const clipId = clip?.id || null;
@@ -324,6 +383,7 @@ export function ColorWorkspace() {
   );
   const node = clip.gradeNodes.find(n => n.id === activeGradeNode) || clip.gradeNodes.find(n => n.id === clip.activeGradeNodeId) || clip.gradeNodes[0];
   const combined = combineGradeNodes(clip.gradeNodes); const look = LUT_LOOKS.find(l => l.id === (node?.grade.lut || 'none'));
+  const activeLutId = lutIdFromRef(node?.grade.lut); const userLut = activeLutId ? luts.find(l => l.id === activeLutId) : null; const missingLut = !!activeLutId && !userLut;
   const fps = project.settings.fps;
   return (
     <div className="workspace ws-color">
@@ -332,11 +392,11 @@ export function ColorWorkspace() {
         <Splitter direction="vertical" onDrag={dx => setLayout({ colorLeft: clamp(layout.colorLeft + dx, 280, 470) })} />
         <div className="color-center">
           <div className="color-viewer-bar">
-            <div className="color-clip-chip"><span className={`clip-dot kind-${clip.kind}`} /><strong>{clip.name}</strong><em>{clip.trackId} · {node?.name}</em>{look && <Badge tone="purple">{look.name}</Badge>}{!gradeIsNeutral(combined) && !look && <Badge tone="accent">{gradeShortLabel(combined)}</Badge>}</div>
+            <div className="color-clip-chip"><span className={`clip-dot kind-${clip.kind}`} /><strong>{clip.name}</strong><em>{clip.trackId} · {node?.name}</em>{look && <Badge tone="purple">{look.name}</Badge>}{userLut && <Badge tone="purple">{userLut.name}</Badge>}{missingLut && <Badge tone="red">Missing LUT</Badge>}{!gradeIsNeutral(combined) && !look && !activeLutId && <Badge tone="accent">{gradeShortLabel(combined)}</Badge>}</div>
             <div className="color-viewer-actions"><Toggle compact checked={caps} onChange={toggleCaps} label="Captions" /><Toggle compact checked={plain} onChange={setPlain} label="Hide overlays" /></div>
           </div>
           <div className="color-viewer-stage">
-            <ProgramMonitor showCaptions={false} onToggleCaptions={toggleCaps} guides={false} label="COLOR · PROGRAM" className="color-program" overlay={plain ? undefined : <div className="color-ov-tag"><span>{node?.name} · {look ? look.name.split(' · ')[0] : gradeShortLabel(node?.grade || combined)}</span>{node?.grade.window.enabled && <em>Window guide active in preview</em>}</div>} />
+            <ProgramMonitor showCaptions={false} onToggleCaptions={toggleCaps} guides={false} label="COLOR · PROGRAM" className="color-program" overlay={plain ? undefined : <div className="color-ov-tag"><span>{node?.name} · {look ? look.name.split(' · ')[0] : userLut ? userLut.name : missingLut ? 'Missing LUT' : gradeShortLabel(node?.grade || combined)}</span>{node?.grade.window.enabled && <em>Window guide active in preview</em>}</div>} />
           </div>
           <div className="color-viewer-strip"><span><i className="dot-graded" />{clip.kind === 'video' ? 'Timeline clip' : 'Title'}</span><span>{clip.gradeNodes.length} node{clip.gradeNodes.length > 1 ? 's' : ''} · {clip.gradeNodes.filter(n => n.enabled).length} enabled</span><span>Preview uses the Program canvas; FFmpeg export is the reference.</span></div>
         </div>

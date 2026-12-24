@@ -7,6 +7,7 @@ import ffprobeStatic from 'ffprobe-static';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import ffmpegPath from 'ffmpeg-static';
+import { getLutMeta, lutFilePath, parseCube } from './luts.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileAsync = promisify(execFile);
@@ -33,6 +34,7 @@ function combineGrades(nodes = []) {
     out.contrast = (1 + out.contrast / 100) * (1 + g.contrast / 100) * 100 - 100;
     out.saturation = (1 + out.saturation / 100) * (1 + g.saturation / 100) * 100 - 100;
     for (let i = 0; i < 3; i++) { out.lift[i] += g.lift?.[i] || 0; out.gamma[i] += g.gamma?.[i] || 0; out.gain[i] += g.gain?.[i] || 0; }
+    if (g.lut && g.lut !== 'none') out.lut = g.lut;
   }
   return out;
 }
@@ -51,7 +53,32 @@ function gradeFilters(g) {
   const rh = clamp(g.gain[0] * 0.8 + g.highlights / 420, -1, 1), gh = clamp(g.gain[1] * 0.8 + g.highlights / 420 + g.tint / 600, -1, 1), bh = clamp(g.gain[2] * 0.8 + g.highlights / 420, -1, 1);
   if ([rs, gs, bs, rm, gm, bm, rh, gh, bh].some(v => Math.abs(v) > 0.01)) f.push(`colorbalance=rs=${rs.toFixed(3)}:gs=${gs.toFixed(3)}:bs=${bs.toFixed(3)}:rm=${rm.toFixed(3)}:gm=${gm.toFixed(3)}:bm=${bm.toFixed(3)}:rh=${rh.toFixed(3)}:gh=${gh.toFixed(3)}:bh=${bh.toFixed(3)}`);
   if (Math.abs(g.hue) > 0.5) f.push(`hue=h=${g.hue.toFixed(1)}`);
+  const lutFilter = resolveLutFilter(g.lut);
+  if (lutFilter) f.push(lutFilter);
   return f;
+}
+
+// FFmpeg filter option values need backslash escaping for : , ; [ ] ' and backslashes.
+function escapeFilterValue(s) {
+  return String(s).replace(/\\/g, '/').replace(/[':;,()\[\]]/g, ch => `\\${ch}`);
+}
+/**
+ * Resolves a grade LUT reference to an FFmpeg filter. Imported LUTs (user:<id>) are linked, not baked:
+ * 3D cubes use lut3d, 1D cubes use lut1d. Built-in looks are already baked into the numeric grade.
+ * Throws a clear error when a referenced .cube file is missing from the library.
+ */
+function resolveLutFilter(ref) {
+  if (!ref || ref === 'none' || !String(ref).startsWith('user:')) return null;
+  const id = String(ref).slice(5);
+  const meta = getLutMeta(id);
+  const file = lutFilePath(id);
+  if (!meta || !file) {
+    const name = meta?.name || id;
+    const err = new Error(`LUT “${name}” is missing from the LUT library. Re-import the .cube file or remove the LUT from the color node before exporting.`);
+    err.status = 400; throw err;
+  }
+  const opt = `file=${escapeFilterValue(file)}`;
+  return meta.kind === '1d' ? `lut1d=${opt}` : `lut3d=${opt}:interp=trilinear`;
 }
 
 // ---------------------------------------------------------------------------
@@ -228,6 +255,12 @@ export async function buildRenderPlan(project, settings, range) {
   const dur = Math.max(0.1, tEnd - tStart);
   const format = settings.format || 'mp4';
   const includeVideo = settings.exportVideo !== false && !['wav', 'mp3'].includes(format);
+
+  // Fail before creating temp work when a clip references an imported LUT whose .cube file is gone.
+  if (includeVideo) for (const clip of project.clips) {
+    if (clip.kind === 'title' || !clip.gradeNodes?.length) continue;
+    resolveLutFilter(combineGrades(clip.gradeNodes).lut);
+  }
 
   const filters = []; const inputs = []; let inputIdx = 0;
   const jobDir = path.join(DATA_DIR, 'tmp', `render_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
@@ -482,6 +515,51 @@ export async function buildRenderPlan(project, settings, range) {
   const ext = format === 'wav' || format === 'mp3' ? format : format === 'webm' ? 'webm' : format === 'mov' ? 'mov' : 'mp4';
   const expectVideo = includeVideo; const expectAudio = settings.exportAudio !== false && !(settings.exportVideo === false && false);
   return { args, duration: dur, dir: jobDir, ext, filters, W, H, fps, expectVideo, expectAudio: settings.exportAudio !== false, codec, format: format };
+}
+
+/**
+ * Bakes a grade to a 3D .cube LUT (17³, 33³ or 65³) by pushing the identity RGB lattice through the same
+ * FFmpeg filter chain the exporter uses (including linked user LUTs), then writing a validated .cube text.
+ */
+export async function exportGradeCube(project, { clipId, nodeId, size, title } = {}) {
+  if (!project || !Array.isArray(project.clips)) throw Object.assign(new Error('A project document is required.'), { status: 400 });
+  const clip = project.clips.find(c => c.id === clipId);
+  if (!clip || clip.kind === 'audio' || clip.kind === 'title') throw Object.assign(new Error('Select a picture clip to export its grade as a .cube LUT.'), { status: 400 });
+  let grade;
+  if (nodeId) {
+    const node = (clip.gradeNodes || []).find(n => n.id === nodeId);
+    if (!node) throw Object.assign(new Error('The selected color node was not found on this clip.'), { status: 400 });
+    grade = combineGrades([{ enabled: true, grade: { ...defaultGrade(), ...(node.grade || {}) } }]);
+  } else grade = combineGrades(clip.gradeNodes || []);
+  const filters = gradeFilters(grade);
+  const N = [17, 33, 65].includes(Number(size)) ? Number(size) : 33;
+  const total = N ** 3;
+  const inRgb = Buffer.alloc(total * 3);
+  let k = 0;
+  for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
+    inRgb[k++] = Math.round(255 * r / (N - 1)); inRgb[k++] = Math.round(255 * g / (N - 1)); inRgb[k++] = Math.round(255 * b / (N - 1));
+  }
+  let outRgb = inRgb;
+  if (filters.length) {
+    const dir = path.join(DATA_DIR, 'tmp', `lutexport_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+    fs.mkdirSync(dir, { recursive: true });
+    const rawPath = path.join(dir, 'lattice.rgb');
+    try {
+      fs.writeFileSync(rawPath, inRgb);
+      const args = ['-hide_banner', '-v', 'error', '-nostdin', '-f', 'rawvideo', '-pixel_format', 'rgb24', '-video_size', `${total}x1`, '-framerate', '1', '-i', rawPath, '-vf', `${filters.join(',')},format=rgb24`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'];
+      const { stdout, stderr } = await execFileAsync(ffmpegPath, args, { encoding: 'buffer', maxBuffer: total * 3 + 4 * 1024 * 1024 });
+      const outBuf = Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout);
+      if (outBuf.length !== total * 3) throw new Error(`FFmpeg produced ${outBuf.length} bytes for the LUT lattice, expected ${total * 3}. ${String(stderr || '').trim().slice(-300)}`);
+      outRgb = outBuf;
+    } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ } }
+  }
+  const rawTitle = String(title || `${clip.name} Grade`).replace(/[\u0000-\u001f"]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Resolve Studio Grade';
+  const lines = [`TITLE "${rawTitle}"`, '# Baked by Resolve Studio from a Color grade', `LUT_3D_SIZE ${N}`, 'DOMAIN_MIN 0.0 0.0 0.0', 'DOMAIN_MAX 1.0 1.0 1.0', ''];
+  for (let i = 0; i < total; i++) lines.push(`${(outRgb[i * 3] / 255).toFixed(6)} ${(outRgb[i * 3 + 1] / 255).toFixed(6)} ${(outRgb[i * 3 + 2] / 255).toFixed(6)}`);
+  const content = `${lines.join('\n')}\n`;
+  const check = parseCube(content);
+  if (check.kind !== '3d' || check.size !== N) throw new Error('Baked LUT failed its own validation.');
+  return { title: rawTitle, kind: '3d', size: N, rows: check.rows, bytes: Buffer.byteLength(content, 'utf8'), content };
 }
 
 const jobs = new Map();

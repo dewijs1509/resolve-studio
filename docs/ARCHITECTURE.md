@@ -9,8 +9,9 @@ Resolve Studio is a local web application with three layers:
 │                AI Studio Cinematography                         │
 │   components/  TopBar, Viewer, Timeline, MediaPool, Inspector,  │
 │                Modals, UI primitives                            │
-│   lib/         playback, grade, fusion, edit, editorCommands,   │
-│                aiLocal, sceneDetect, automation, api, time ...  │
+│   lib/         playback, grade, luts, fusion, edit,              │
+│                editorCommands, aiLocal, sceneDetect,             │
+│                automation, api, time ...                         │
 └───────────────┬─────────────────────────────────┬───────────────┘
                 │ JSON / multipart HTTP          │ poll + result
                 ▼                                 ▼
@@ -19,7 +20,8 @@ Resolve Studio is a local web application with three layers:
 │   projects.mjs   store, atomic writes, backups, crash recovery │
 │   media.mjs      uploads, ffprobe, thumbs, proxies, offline    │
 │   exporter.mjs   render queue, FFmpeg graphs, verification,   │
-│                  loudness analysis, render logs                │
+│                  loudness analysis, render logs, grade→.cube   │
+│   luts.mjs       .cube parser/validator + data/luts library    │
 │   interchange.mjs SRT / WebVTT / CMX3600 EDL / FCPXML 1.10     │
 │   ai.mjs         OpenAI-compatible chat + transcription proxy  │
 │   automation.mjs command queue + token auth                    │
@@ -43,7 +45,7 @@ Top-level fields (schema version 1):
 | `bins`, `media` | Bins; media items with file info (`url`, `thumbUrl`, `kind`, `duration`, codec/audio fields) plus camera metadata (`camera`, `lens`, `iso`, `shutter`, `aperture`, `whiteBalance`, `scene`, `take`, `reel`), tags and favourite flag. |
 | `tracks` | Ordered timeline tracks: V3–V1 (Titles & Graphics, Titles / B-Roll, Picture) and A1–A4 (Dialogue, Music, SFX, Ambience). |
 | `clips` | Timeline clips. **All timing is integer frames at the project fps** (`start`, `duration`, `sourceIn`). Each clip carries `trackId`, `kind` (`video`, `audio`, `title`), visual fields (`opacity`, `fadeIn`, `fadeOut`, `speed`, `transform`), audio fields (`volume`, `includeAudio`), `transitionIn` and `gradeNodes`. |
-| `gradeNodes` | Per-clip node stack (`name`, `enabled`, `grade`). A grade holds temperature, tint, exposure, contrast, highlights, shadows, whites, blacks, saturation, vibrance, hue, lift/gamma/gain wheels, `lut` id and an (unexported) window record. `activeGradeNodeId` selects the node shown in Color. |
+| `gradeNodes` | Per-clip node stack (`name`, `enabled`, `grade`). A grade holds temperature, tint, exposure, contrast, highlights, shadows, whites, blacks, saturation, vibrance, hue, lift/gamma/gain wheels, `lut` reference and an (unexported) window record. `lut` is `'none'`, a built-in look id (already baked into the numeric parameters), or `'user:<id>'` for an imported `.cube` file in `data/luts`; the last non-none link on enabled nodes wins. `activeGradeNodeId` selects the node shown in Color. |
 | `fusion` | Per-clip node graph for Fusion: `nodes` (type, name, position, enable flag, params) and `edges` (`from`, `to`, `toPort`). |
 | `mixer` | Per-track `strips` (`faderDb`, `pan`, `muted`, `solo`, `eqEnabled`, `eqBands`, `compEnabled`, threshold/ratio/attack/release/makeup) and `master` (`faderDb`, `muted`, `limiter`). |
 | `markers` | Timeline markers (`time` in frames, colour, name, note, source `user`/`scene`). |
@@ -58,7 +60,7 @@ Session UI state (current workspace, playhead, selection, zoom, panel sizes, exp
 ## 2. Preview pipeline (browser)
 
 - **Media / playback** (`src/lib/playback.ts`): loads `data/media/*` into HTML media elements, keeps a wall-clock driven playhead mapped to frames, and mixes audio via Web Audio (gain per strip, mute/solo, master gain). Video proxies from `data/proxies/` are used when available and enabled.
-- **Program renderer** (`drawProgramFrame` in `playback.ts`): draws each frame with Canvas 2D: for every visible track from bottom to top it draws video clips with cover-fit geometry and clip transform, applies the active grade node's colour transform (temperature/tint matrix, lift/gamma/gain, exposure, contrast, saturation, highlights/shadows, plus baked look parameters), then Fusion layers and text layers (`src/lib/fusion.ts` evaluates the node graph into a draw plan: ordered layers, filter chain, transforms). Titles and lower thirds are drawn as vector text on the canvas. Captions, transitions (fade/dip/slide/wipe approximation) and fades are applied at the same stage. Color's scopes read pixels from this same program canvas, so they always reflect what the viewer shows.
+- **Program renderer** (`drawProgramFrame` in `playback.ts`): draws each frame with Canvas 2D: for every visible track from bottom to top it draws video clips with cover-fit geometry and clip transform, applies the active grade node's colour transform (temperature/tint matrix, lift/gamma/gain, exposure, contrast, saturation, highlights/shadows, plus baked look parameters), then, when the combined grade links an imported LUT (`user:<id>`), reads the layer canvas pixels back, samples the cached `Float32Array` table per pixel (trilinear for 3D cubes with red-fastest lattice indexing, linear for 1D `lut1d`-layout rows, domain-mapped and output-clamped) and writes them back before the power-window mask; then Fusion layers and text layers (`src/lib/fusion.ts` evaluates the node graph into a draw plan: ordered layers, filter chain, transforms). The LUT table arrives as base64 float32 from `GET /api/luts/:id` and is cached in `src/lib/luts.ts` by `refreshLuts()` on project load. Titles and lower thirds are drawn as vector text on the canvas. Captions, transitions (fade/dip/slide/wipe approximation) and fades are applied at the same stage. Color's scopes read pixels from this same program canvas, so they always reflect what the viewer shows.
 - **Viewers** (`src/components/Viewer.tsx`): the program canvas is registered globally so transport controls, scopes and the exporter's still-frame endpoint use the same drawing code. The Source Viewer replays pool media with its own transport and In/Out marks.
 
 ## 3. Export pipeline (server)
@@ -66,7 +68,7 @@ Session UI state (current workspace, playhead, selection, zoom, panel sizes, exp
 `server/exporter.mjs` never screenshots the browser. It builds one FFmpeg invocation per job from the project document:
 
 1. **Video base**: black canvas at the requested output size/rate for the project duration (or the In/Out range). Frame rate conversion duplicates/drops frames from the project fps; the timeline length is preserved.
-2. **Clip layers**: each video clip is an FFmpeg input trimmed by `sourceIn`/range, speed-adjusted (`setpts`, `atempo` for audio), scaled to cover and cropped, then passed through colour filters generated from the active grade node (exposure/contrast/saturation/temperature/hue, lift/gamma/gain, highlights/shadows, whites/blacks, curve approximation) and any Fusion filter parameters (Blur via `gblur`/box, glow as a bloom approximation, colour corrector). Fade in/out use alpha fades. Each clip is overlaid at its time window.
+2. **Clip layers**: each video clip is an FFmpeg input trimmed by `sourceIn`/range, speed-adjusted (`setpts`, `atempo` for audio), scaled to cover and cropped, then passed through colour filters generated from the active grade node (exposure/contrast/saturation/temperature/hue, lift/gamma/gain, highlights/shadows, whites/blacks, curve approximation), followed by `lut3d=file=<abs cube>:interp=trilinear` or `lut1d=file=<abs cube>` when the grade links an imported LUT (path-option escaped), and any Fusion filter parameters (Blur via `gblur`/box, glow as a bloom approximation, colour corrector). Fade in/out use alpha fades. Each clip is overlaid at its time window.
 3. **Titles and lower thirds**: title clips are rasterised to transparent PNGs with `sharp` (SVG text using the bundled Inter font files) and overlaid for their duration, with fades and transforms.
 4. **Fusion layers**: the graph is evaluated with the same logic as `src/lib/fusion.ts` (`evalFusionComp` mirror in the exporter). `source` layers become extra graded media passes; `text` layers become PNG overlays; `solid` layers become colour sources; Merge/Transform/Blur/Glow properties are carried into the FFmpeg filter chain.
 5. **Transitions**: transitions are stored on the clip (`transitionIn` / `transitionOut` with type and duration) and rendered by `clipAlpha` as alpha ramps on the clip's own frames, in both preview and export. The type name is recorded and shown in the UI and timeline, but every type currently uses this same fade model; there is no two-clip overlapping transition engine.
@@ -134,9 +136,18 @@ Pure functions over the shared project document; no server state.
 - `analyzeLoudness(project, range)` runs `ffmpeg -hide_banner -nostats -i mix.wav -filter_complex ebur128=peak=true -f null -`, collects stderr (both on success and on the expected non-zero "exit" that ebur128 may produce) and parses the final `Summary:` block: `I:` integrated LUFS, `LRA:` loudness range, `Peak:` true peak dBFS. Returns `{ integratedLufs, lra, truePeakDbfs, durationSec, standard, measuredAt }`.
 - UI: Fairlight → Mixer tabs → **Bus** → "Measure timeline mix" (uses In–Out range when both marks are set, otherwise the whole timeline) shows the four values; the target selector offers −14 / −16 / −18 / −23 LUFS and "Normalize master to target" applies `clamp(master.faderDb + (target − integrated), −24, 12)` through `updateMaster`. It is a static gain offset; the user is told to measure again. Surround, insert effects and automation lanes are not implemented and the panel says so.
 
-### 8.4 Tests
+### 8.4 LUT library, LUT application and grade bake (`server/luts.mjs`, `server/exporter.mjs`, `src/lib/luts.ts`)
 
-`npm test` runs `tests/interchange.test.mjs`, `tests/projects.test.mjs` and `tests/api.test.mjs` (real server, real FFmpeg fixtures and exports). See `docs/TESTING.md` for timings, assertions and unverified items.
+- **Storage**: `data/luts/<id>.cube` plus `data/luts/index.json` (id `lut_<12 hex>`, name, title, kind `'3d'|'1d'`, size, domain, rows, bytes, original file name, upload time). `listLuts()` drops index entries whose `.cube` file is missing. Deleting a LUT removes both index entry and file.
+- **Parsing/validation** (`parseCube`): UTF-8 text only (NUL bytes rejected), ≤ 20 MB, comments `#`, BOM allowed. Headers: `TITLE`, exactly one of `LUT_3D_SIZE` (2–65) or `LUT_1D_SIZE` (2–65536), `DOMAIN_MIN`/`DOMAIN_MAX` (max > min per channel), `LUT_3D_INPUT_RANGE`/`LUT_1D_INPUT_RANGE`; unknown keywords are rejected. Data rows are exactly three finite numbers with |value| ≤ 1000, and the row count must equal `N³` (3D) or `N` (1D, FFmpeg `lut1d` row layout). Errors are `LutError` with HTTP status 400 and a message naming the line and problem.
+- **API**: `GET /api/luts` (metadata list), `POST /api/luts` (multipart field `file`, `.cube` extension enforced; 20 MB multer memory limit; 201 with `{ lut }`), `GET /api/luts/:id` (re-reads and re-validates the stored cube, returns metadata + base64 little-endian float32 RGB triples), `DELETE /api/luts/:id`, `POST /api/luts/export-grade` (`{ project, clipId, nodeId?, size?, title? }` → `{ title, kind: '3d', size, rows, bytes, content }`).
+- **Export parity**: `combineGrades` carries the last non-none `lut`; `gradeFilters` resolves `user:<id>` to a filter via `getLutMeta` + `lutFilePath`. A missing file throws `LUT “<name|id>” is missing from the LUT library…` (status 400); `buildRenderPlan` runs this precheck for every picture clip before creating the job temp folder, and `startRenderJob`/`runJob` surface the error on the job (`Failed`) with no output file. Built-in look ids are ignored by FFmpeg because they are already baked into numeric parameters.
+- **Grade bake**: builds the identity lattice as raw RGB24 input (`-f rawvideo -pixel_format rgb24 -video_size (N³)x1`), runs it through `gradeFilters(grade)` plus `format=rgb24` with FFmpeg, converts bytes to 6-decimal cube values and validates the text with `parseCube` before returning it. With no filters (neutral node) the identity lattice is written directly. Particle order matches the cube order (red fastest, then green, then blue). Grid sizes 17, 33 (default/UI) and 65.
+- **UI**: `src/lib/api.ts` adds `listLuts`, `uploadLut`, `getLutData`, `deleteLut`, `exportGradeLut`; `src/store.ts` adds `luts`, `refreshLuts` (called from `loadProject`), `loadLutData`, `importLutFile`, `applyUserLutToActive`, `removeLutFromActive`, `deleteImportedLut`, `exportActiveGradeLut`. Color → LUTs renders imported LUT cards with swatches sampled from the loaded table, `ACTIVE NODE` row, missing-LUT warning, delete buttons, and the `Export .cube` action (downloads `<project>_<clip>_<node>_33.cube`). Node graph, viewer chip, overlay and gallery stills resolve user LUT names (or `Missing LUT`). Deleting a referenced LUT leaves the link, warns how many nodes reference it, and export fails clearly until the link is removed.
+
+### 8.5 Tests
+
+`npm test` runs `tests/interchange.test.mjs`, `tests/projects.test.mjs`, `tests/luts.test.mjs` and `tests/api.test.mjs` (real server, real FFmpeg fixtures and exports). See `docs/TESTING.md` for timings, assertions and unverified items.
 
 ## 9. Native macOS target
 

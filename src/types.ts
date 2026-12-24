@@ -410,6 +410,13 @@ export interface OutputVerification {
 
 export interface ProjectBackup { file: string; savedAt: string; size: number; name: string; clipCount: number; mediaCount: number; }
 
+export interface LutMeta {
+  id: string; name: string; title: string; kind: '1d' | '3d'; size: number;
+  domainMin: number[]; domainMax: number[]; rows: number; bytes: number; fileName: string; uploadedAt: string;
+}
+
+export interface ExportedGradeLut { title: string; kind: '3d'; size: number; rows: number; bytes: number; content: string; }
+
 export interface LoudnessResult { integratedLufs: number; lra: number; truePeakDbfs: number; durationSec: number; standard: string; measuredAt: string; }
 
 export interface AIConfig {

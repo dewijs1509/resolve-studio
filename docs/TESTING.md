@@ -10,7 +10,7 @@ Last full run: 2026-12-24.
 
 ```bash
 npm install        # once
-npm test           # node --test tests/*.test.mjs   (~30 s, no network)
+npm test           # node --test tests/*.test.mjs   (~35 s, no network)
 npm run typecheck  # tsc --noEmit
 npm run build      # tsc --noEmit && vite build
 ```
@@ -18,16 +18,19 @@ npm run build      # tsc --noEmit && vite build
 - `tests/interchange.test.mjs` — unit tests for `server/interchange.mjs`: timecode helpers, SRT/VTT ordering and timestamps, hidden/zero-length cue filtering, CMX3600 EDL event order, channels, reels, comments, effects and markers, FCPXML escaping/balance/format/asset/spine/lane structure, empty-timeline outputs, MIME types and unknown-format error.
 - `tests/projects.test.mjs` — unit tests for `server/projects.mjs` using a temporary project id (cleaned up): atomic write + timestamp, autosave backup of replaced version (with throttle), forced backup, backup contents, restore keeps replaced state, path-traversal rejection, missing backup errors, corrupt-JSON recovery from newest valid backup with `.corrupt-*` copy kept, deletion.
 - `tests/api.test.mjs` — starts a real server process (`NODE_ENV=production`, private port derived from PID) and exercises the HTTP API end to end. It generates real fixtures with the bundled FFmpeg, uploads them, renders real files and runs `ffprobe` verification. Every project, backup folder, uploaded file, proxy, thumbnail and export it creates is deleted in `test.after`.
+- `tests/luts.test.mjs` — real `.cube` LUT suite (5 tests): parser unit tests (valid 3D/1D cubes, BOM/CRLF/comments, 13 malformed inputs), HTTP import/list/fetch/delete and invalid uploads (wrong row count, non-numeric value, bad size, empty, binary NUL, non-`.cube` extension, missing file, duplicate-name suffix), real exports with 3D `lut3d` (swap R/B) and 1D `lut1d` (halve G, quarter B) checked via FFmpeg log, averaged frame pixels and ffprobe verification, missing-LUT failure for both a render job and a grade bake after deleting the file, and grade → 33³ `.cube` bake (header/rows, warm mid-grey shift, black/white points, neutral identity 17³, render round trip of the numeric grade vs. the baked LUT within ±16/255). All LUT files, exports, uploaded media and temp files it creates are removed in `test.after`.
 - `tests/helpers.mjs` — FFmpeg/ffprobe paths, fixture generator, sleep helper.
 
 ### Last automated result
 
 ```
-ℹ tests 29
-ℹ pass 29
+ℹ tests 34
+ℹ pass 34
 ℹ fail 0
-ℹ duration_ms 30214
+ℹ duration_ms 31101
 ```
+
+The 5 new `.cube` LUT tests were also run alone (`node --test tests/luts.test.mjs`): 5 pass, 0 fail, ~4.3 s (parser 0.37 s, import/list/validation API 0.07 s, 3D+1D LUT exports 1.62 s, delete/missing-LUT failure 0.28 s, grade bake + round-trip renders 1.39 s).
 
 Per-test timings from that run (includes process start, FFmpeg work and polling):
 
@@ -51,10 +54,13 @@ Per-test timings from that run (includes process start, FFmpeg work and polling)
 | error handling: empty timeline, bad requests, missing-media job fails with no partial file | 4.3 s |
 | interchange unit tests (7 tests) | < 0.1 s total |
 | project store unit tests (6 tests) | < 0.1 s total |
+| `.cube` LUT tests (parser, API, 3D/1D render, delete/missing, grade bake round trip) | ~4.3 s total |
 
 What each export test asserts: job reaches `Completed`; `verification.ok === true`; `verification.problems` is empty; video codec family, width and height match; audio codec and sample rate match; duration is within tolerance; output file exists in `data/exports/`. ProRes and DNxHR additionally assert `yuv422p10le`; WAV asserts `pcm_s16le` at 44,100 Hz; audio-only outputs have no video stream.
 
 Subtitle burn-in test: with all title clips removed, the same 1 s range (frames 72–95, inside caption cue 1) is rendered with `burnSubtitles: true` and `false`. The test checks that the burn-in command has more generated caption PNG inputs, decodes the middle frame of both exports to grayscale and requires changed pixels (diff bytes > 20, absolute sum > 100).
+
+LUT tests: uploads use multipart `POST /api/luts` and exports post the project document to `/api/export` with a 320×180 H.264 Draft preset on a 0.5 s solid `#E63C28` PNG clip. Frame colours are decoded with FFmpeg and averaged. A 3D 3³ swap-R/B cube must turn the red source blue-dominant (`lut3d=file=…:interp=trilinear` in the render log); a 1D 2-row cube must halve green and quarter blue (`lut1d=file=…`). Deleting a referenced LUT must fail both `/api/luts/export-grade` (HTTP 400) and a render job (`Failed`, error names the missing LUT, no output file). The baked 33³ cube is parsed, checked for non-identity warm shift and dark/bright endpoints, uploaded again, and rendered against a clip with the original numeric grade; averaged pixels must match within ±16/255. A neutral grade bakes an exact identity cube.
 
 Error-handling test: a demo copy whose V1 clips point to a non-existent media id produces a `Failed` job with an error message and no file in `data/exports/`; empty timelines return HTTP 400 for export and loudness; unknown job ids return 404 for job and log.
 
@@ -117,6 +123,10 @@ Performed with Playwright against the production build on the preview URL, loadi
 | Deliver controls | Format list MP4/MOV/WebM/WAV/MP3; codec options for MP4 show H.264, H.265 and AV1; resolution options include 1920×1080, DCI 2K 2048×1080, UHD 4K 3840×2160, DCI 4K 4096×2160, 720p, vertical, square; fps includes 23.976; audio codec/bitrate/sample-rate selects; 11 preset buttons incl. "DNxHR HQX · 1080p", "H.264 · DCI 4K", "AV1 · MP4 1080p", "Audio Only · MP3 320" |
 | Deliver UI render | Set 1280×720 Draft and clicked "Add to Render Queue" on the 7 s real-format project → toast "Render queued…", job Completed, Job Monitor showed "Output verified by ffprobe", 7.000 s, `h264 · High · 1280×720 · 24 fps · yuv420p`, `aac · 48000 Hz · 2 ch`, A/V delta 0.000 s, container `mov,mp4,m4a,3gp,3g2,mj2 · 472 KB` |
 | Render Log link | `GET /api/export/jobs/<id>/log` → HTTP 200, `text/plain; charset=utf-8`, 6,310 chars, starts with "Job: … File: … Status: Completed …" |
+| Color LUTs tab | Color → LUTs showed Import .cube, empty state, Export .cube and built-in looks; importing a 3D 2³ test cube (`ui_swap_rb.cube`, 115 bytes) via the file input added card `UI Swap RB · 3D 2³ · 1 KB` (swatch sampled through the LUT) and toast “Imported LUT “UI Swap RB” (3D 2³).”; GET `/api/luts` listed it with id `lut_65f7acc58db7` |
+| Color LUT apply in preview | Clicking the card showed ACTIVE NODE `UI Swap RB`, viewer chip badge `UI SWAP RB`, node-graph badge `UI SWAP RB` and toast “UI Swap RB applied to A001_C003 · Ridge at First Light.” Program-canvas channel means (full frame, frame 40): with LUT R 61.17 / G 62.01 / B 62.07; after Remove LUT R 62.09 / G 62.01 / B 61.15; after re-applying R 61.17 / G 62.01 / B 62.07 — the R↔B swap is visible in the preview |
+| Color export .cube (UI) | Export .cube triggered a browser download named `First_Light_Short_Film_A001_C003_Ridge_at_First_Light_Node_01_Teal_Orange_33.cube` (970,476 bytes; toast “3D 33³, 948 KB”). The retrieved file passed `parseCube`: TITLE, `LUT_3D_SIZE 33`, 35,937 rows, non-identity samples (mid-grey 0.4627 / 0.5137 / 0.5373) |
+| Color delete + missing LUT (UI) | Deleting the referenced LUT removed the card and API entry, toast “Deleted “UI Swap RB”. 1 color node still reference it…”; chip, node graph and viewer overlay switched to `MISSING LUT` / `Missing LUT`, the warning named the LUT id, and its “Remove missing LUT” button cleared the link and warning |
 | Interchange buttons | Clicking Subtitles · SRT, Subtitles · VTT, EDL · CMX3600 and FCPXML 1.10 fired browser downloads with suggested names `QA_Real_Formats.srt/.vtt/.edl/.fcpxml`; toasts confirmed exports. (The headless browser's download temp folder is outside the sandbox, so file contents were verified via the API instead.) |
 | Project Manager history | Opened project switcher, clicked "Version history and backups" on the QA project → panel showed existing backup (0 clips · 0 media · 5.3 KB) and note; clicked "Back up now" → toast "Version backup saved.", new entry "8 clips · 9 media · 26.8 KB", list count 2; "Open" loaded the project (top bar "QA Real Formats · 2 projects") |
 | Fairlight loudness | Fairlight → Bus → "Measure timeline mix" → grid showed Integrated −14.1 LUFS, Loudness range 8.8 LU, True peak −6.4 dBFS, Mix duration 7.00 s; target −14; "Normalize master to target" → toast "Master fader set to 0.1 dB (+0.1 dB against -14.1 LUFS). Measure again to confirm."; saved project master fader = 0.1 |
@@ -162,6 +172,7 @@ Earlier-phase UI checks still apply to unchanged features (trim dragging in Edit
 - **DCI 4K export, H.265 4K export, DNxHR HQ/SQ profiles, 23.976 fps export, 4:2:2 H.264/H.265, HDR output**: options exist (or are documented as absent), but only the combinations listed above were executed.
 - **VP9/AV1 at 1080p or 4K**: only AV1 320×180 / 640×360 and VP9 720p were measured; larger frames will be much slower on 2 CPU cores.
 - **External AI provider chat and Whisper transcription**: no API key in this environment; not tested. Local AI tools were verified in earlier phases and untouched.
+- **Invalid `.cube` through the browser file picker**: invalid uploads were rejected in API tests only (the picker is the browser-native file dialog); a 1D LUT card/apply was covered through API and export tests, not clicked in the browser.
 - **Real mouse drag gestures** for Fusion wiring, Color wheel drag, Fairlight fader drag, media drag-and-drop: not individually automated. Actions were exercised through buttons/commands and the store.
 - **Real-time playback smoothness** and 4K playback performance: not measured (headless Chromium in a container).
 - **Undo/redo, transitions, Fusion preview, interactive multi-track edits**: verified in earlier phases, not re-run in this pass after the Phase 2 changes (the Phase 2 changes did not touch the timeline engine, Fusion evaluator or preview playback code).
@@ -170,4 +181,4 @@ Earlier-phase UI checks still apply to unchanged features (trim dragging in Edit
 
 ## 7. State after testing
 
-Temporary projects ("QA Real Formats", "API Lifecycle Test"), their backups, imported test media/proxies/thumbnails, test exports and test fixtures were deleted. The demo project is restored to its pristine seeded state (11 clips, 9 media, 5 captions, 7 markers, Fusion graph on `c_ridge` only) and the studio is served from the fresh production build on port 3000.
+Temporary projects ("QA Real Formats", "API Lifecycle Test"), their backups, imported test media/proxies/thumbnails, test exports, test fixtures and the UI test LUT were deleted; `data/luts/index.json` is empty and no `.cube` files remain. The demo project was reseeded after the browser LUT check (which modified `c_ridge`'s active node) and is back to its pristine state (11 clips, 9 media, 5 captions, 7 markers, `c_ridge` node 1 with the baked `film-teal-orange` look, Fusion graph on `c_ridge` only) and the studio is served from the fresh production build on port 3000.

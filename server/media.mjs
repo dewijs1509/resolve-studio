@@ -119,5 +119,5 @@ export function missingMediaFiles(fileNames = []) {
 export const systemInfo = () => ({
   ffmpeg: FFMPEG, ffprobe: FFPROBE, platform: process.platform, arch: process.arch,
   node: process.version, dataDir: DATA_DIR, nativeMacOSBuild: false,
-  capabilities: { h264: true, h265: true, prores: true, dnxhr: true, av1: true, vp9: true, aac: true, opus: true, wav: true, mp3: true, proxies: true, webPreview: true, ebur128: true, backups: true, interchange: true },
+  capabilities: { h264: true, h265: true, prores: true, dnxhr: true, av1: true, vp9: true, aac: true, opus: true, wav: true, mp3: true, proxies: true, webPreview: true, ebur128: true, backups: true, interchange: true, luts: true },
 });

@@ -14,10 +14,11 @@ export const PROXIES_DIR = path.join(DATA_DIR, 'proxies');
 export const EXPORTS_DIR = path.join(DATA_DIR, 'exports');
 export const TMP_DIR = path.join(DATA_DIR, 'tmp');
 export const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
+export const LUTS_DIR = path.join(DATA_DIR, 'luts');
 const MAX_BACKUPS = 15; const BACKUP_INTERVAL_MS = 45000;
 
 export function ensureDirs() {
-  for (const d of [DATA_DIR, PROJECTS_DIR, MEDIA_DIR, THUMBS_DIR, PROXIES_DIR, EXPORTS_DIR, TMP_DIR, BACKUPS_DIR]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [DATA_DIR, PROJECTS_DIR, MEDIA_DIR, THUMBS_DIR, PROXIES_DIR, EXPORTS_DIR, TMP_DIR, BACKUPS_DIR, LUTS_DIR]) fs.mkdirSync(d, { recursive: true });
 }
 
 export function ensureDemo() {
