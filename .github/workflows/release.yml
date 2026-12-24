@@ -87,7 +87,8 @@ jobs:
   macos:
     name: macOS disk images (.dmg) — signed, verified, launched
     needs: [prepare-release]
-    runs-on: macos-latest
+    # Pin the Apple Silicon image: macos-latest (macOS 26 arm64) had long queue/capacity failures.
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
