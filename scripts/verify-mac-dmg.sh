@@ -106,6 +106,33 @@ for dmg in "${DMGS[@]}"; do
   hdiutil detach "${MOUNT_DIR}" >/dev/null 2>&1 || true
   MOUNT_DIR=""
 
+  # Bundled engine check: the app must carry working ffmpeg, ffprobe and sharp binaries for its own architecture.
+  modules_dir="${INSTALL_PATH}/Contents/Resources/app/node_modules"
+  ffmpeg_bin="${modules_dir}/ffmpeg-static/ffmpeg"
+  ffprobe_bin="${modules_dir}/ffprobe-static/bin/darwin/${expected_arch}/ffprobe"
+  for bin in "${ffmpeg_bin}" "${ffprobe_bin}"; do
+    if [ ! -x "${bin}" ]; then echo "FAIL: bundled engine binary missing or not executable: ${bin}"; exit 1; fi
+    bin_archs="$(lipo -archs "${bin}")"
+    echo "Bundled $(basename "${bin}") architectures: ${bin_archs}"
+    echo "${bin_archs}" | grep -qw "${expected_arch}" || { echo "FAIL: ${bin} has no ${expected_arch} slice"; exit 1; }
+  done
+  for pkg in "${modules_dir}/@img/sharp-darwin-${expected_arch}" "${modules_dir}/@img/sharp-libvips-darwin-${expected_arch}"; do
+    if [ ! -d "${pkg}" ]; then echo "FAIL: bundled sharp package missing: ${pkg}"; exit 1; fi
+  done
+  can_run_target=0
+  if [ "${RUNNER_ARCH}" = "${expected_arch}" ]; then can_run_target=1; fi
+  if [ "${RUNNER_ARCH}" = "arm64" ] && [ "${expected_arch}" = "x86_64" ] && arch -x86_64 /usr/bin/true >/dev/null 2>&1; then can_run_target=1; fi
+  if [ "${can_run_target}" = "1" ]; then
+    if [ "${RUNNER_ARCH}" != "${expected_arch}" ]; then
+      arch -x86_64 "${ffmpeg_bin}" -hide_banner -version >/dev/null
+      arch -x86_64 "${ffprobe_bin}" -hide_banner -version >/dev/null
+    else
+      "${ffmpeg_bin}" -hide_banner -version >/dev/null
+      "${ffprobe_bin}" -hide_banner -version >/dev/null
+    fi
+    echo "Bundled ffmpeg and ffprobe ran for ${expected_arch}."
+  fi
+
   # Verify the signature of the installed bundle and its helper apps.
   codesign --verify --deep --strict --verbose=2 "${INSTALL_PATH}"
   for helper in "${INSTALL_PATH}/Contents/Frameworks/"*.app; do
