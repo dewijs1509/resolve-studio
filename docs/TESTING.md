@@ -164,10 +164,25 @@ Earlier-phase UI checks still apply to unchanged features (trim dragging in Edit
 
 ---
 
-## 6. Not verified / not tested
+## 6. Desktop packaging (Electron shell) and release v1.0.0
+
+- **Local (Linux container)**: `npm run build` passes and `npm test` reports 34 tests, 34 pass, 0 fail. `npx electron-builder --linux --dir --publish never` packages `release/linux-unpacked` with the app as plain files under `resources/app` (`"asar": false`). The packaged server was started with Node 24 from `release/linux-unpacked/resources/app/server/index.mjs` with `RESOLVE_STUDIO_DATA_DIR=/tmp/rs-pkg-data`, `HOST=127.0.0.1`, port 3124: `/api/health` returned 200, the demo project seeded (11 clips, 9 media, 9 media files in the temp data dir) and FFmpeg resolved to `release/linux-unpacked/resources/app/node_modules/ffmpeg-static/ffmpeg`. The Electron window itself could not start in this container (no GTK/glib/Xvfb libraries, no root access), so the GUI smoke test runs in GitHub Actions.
+- **Data folder override (source tree)**: `RESOLVE_STUDIO_DATA_DIR=/tmp/rs-data-override node server/index.mjs` on port 3123 returned `dataDir` = the temp folder, 11 clips / 9 media and wrote all files there; the repository `data/` folder was not touched.
+- **GitHub Actions run 51579546132** (workflow "Release installers", tag `v1.0.0`, commit `06b8c95`, 2026-12-24) — all 4 jobs **success**:
+  - **Smoke test web app and packaged Linux app** (ubuntu-24.04): headless Electron smoke on the source tree passed (window title "First Light — Short Film — Resolve Studio", 9 `.wn-page` workspaces, brand text, `/api/health` ok with `capabilities.luts`), and the packaged Linux app smoke passed after switching to `"asar": false`. The first attempt (`bf4a4c6`) failed the packaged smoke with `spawn ENOTDIR` because `child_process.fork` cannot run `server/index.mjs` from inside `app.asar`; fixed in `06b8c95`.
+  - **Prepare GitHub release**: created release `v1.0.0` from `RELEASE_NOTES.md`.
+  - **Windows installer (.exe)** (windows-latest): built and uploaded `Resolve-Studio-1.0.0-win-x64.exe` (251,525,045 bytes, sha256 `257917d3…ce71c`).
+  - **macOS disk images (.dmg)** (macos-latest): built and uploaded `Resolve-Studio-1.0.0-mac-arm64.dmg` (240,324,564 bytes) and `Resolve-Studio-1.0.0-mac-x64.dmg` (244,467,082 bytes).
+- **Not verified here**: installing and opening the `.exe` on a real Windows PC, mounting the `.dmg` and opening the app on Apple Silicon or Intel macOS, SmartScreen/ Gatekeeper prompts and drag-to-Applications behaviour. Both installers are unsigned and not notarised.
+
+---
+
+## 7. Not verified / not tested
 
 - **Camera-original footage** (Sony/Canon/ARRI/Blackmagic files, BRAW, R3D, EXR, 10-bit HEVC/ProRes camera files): no network and no sample camera files available; not tested.
 - **Native macOS / Apple Silicon / Metal / VideoToolbox**: not built, not run. See `docs/MACOS_NATIVE.md`.
+- **Desktop apps on Windows/macOS**: the `.exe` and `.dmg` installers were built by GitHub Actions, not installed or opened by hand (see section 6). The Electron UI smoke test ran on Linux (source + packaged) only.
+- **Android APK, iOS IPA, public hosted website**: not built or deployed; no such assets exist.
 - **Hardware encoders** (NVENC, Quick Sync, VideoToolbox): not present in the bundled FFmpeg build; software encoding only.
 - **DCI 4K export, H.265 4K export, DNxHR HQ/SQ profiles, 23.976 fps export, 4:2:2 H.264/H.265, HDR output**: options exist (or are documented as absent), but only the combinations listed above were executed.
 - **VP9/AV1 at 1080p or 4K**: only AV1 320×180 / 640×360 and VP9 720p were measured; larger frames will be much slower on 2 CPU cores.
@@ -179,6 +194,6 @@ Earlier-phase UI checks still apply to unchanged features (trim dragging in Edit
 
 ---
 
-## 7. State after testing
+## 8. State after testing
 
 Temporary projects ("QA Real Formats", "API Lifecycle Test"), their backups, imported test media/proxies/thumbnails, test exports, test fixtures and the UI test LUT were deleted; `data/luts/index.json` is empty and no `.cube` files remain. The demo project was reseeded after the browser LUT check (which modified `c_ridge`'s active node) and is back to its pristine state (11 clips, 9 media, 5 captions, 7 markers, `c_ridge` node 1 with the baked `film-teal-orange` look, Fusion graph on `c_ridge` only) and the studio is served from the fresh production build on port 3000.
